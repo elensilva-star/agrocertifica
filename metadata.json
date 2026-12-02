@@ -1,0 +1,6 @@
+{
+  "name": "AgroCertifica — Fair Trade, Coffee Guide",
+  "description": "Guia técnico e calculadora interativa de certificação Fair Trade para cafeicultores, cooperativas e agrônomos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

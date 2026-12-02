@@ -1,0 +1,103 @@
+export type AuditSeverity = 'critical' | 'major' | 'recommended';
+export type AuditStatus = 'pending' | 'compliant' | 'na';
+
+export type AuditCategoryId =
+  | 'eudr_land'
+  | 'agronomy_lmr'
+  | 'postharvest_ota'
+  | 'labor_nr31';
+
+export interface AuditCriterion {
+  id: string;
+  category: AuditCategoryId;
+  title: string;
+  severity: AuditSeverity;
+  requirement: string;
+  evidenceExample: string;
+  tooltipTerm?: string;
+  tooltipText?: string;
+}
+
+export type AuditStatusMap = Record<string, AuditStatus>;
+
+export type ReadinessLevel = 'apto' | 'adequacao' | 'critico';
+
+export interface AuditSummary {
+  totalCount: number;
+  applicableCount: number;
+  compliantCount: number;
+  pendingCount: number;
+  naCount: number;
+  criticalPendingCount: number;
+  readinessPercent: number;
+  level: ReadinessLevel;
+  statusLabel: string;
+}
+
+export function evaluateAuditReadiness(
+  criteria: AuditCriterion[],
+  statuses: AuditStatusMap,
+): AuditSummary {
+  let compliantCount = 0;
+  let pendingCount = 0;
+  let naCount = 0;
+  let criticalPendingCount = 0;
+
+  for (const item of criteria) {
+    const status = statuses[item.id] ?? 'pending';
+    if (status === 'na') {
+      naCount += 1;
+      continue;
+    }
+    if (status === 'compliant') {
+      compliantCount += 1;
+    } else {
+      pendingCount += 1;
+      if (item.severity === 'critical') {
+        criticalPendingCount += 1;
+      }
+    }
+  }
+
+  const applicableCount = criteria.length - naCount;
+  const readinessPercent =
+    applicableCount > 0 ? Math.round((compliantCount / applicableCount) * 100) : 100;
+
+  let level: ReadinessLevel = 'adequacao';
+  let statusLabel = 'Em Adequação';
+
+  if (criticalPendingCount > 0) {
+    level = 'critico';
+    statusLabel = 'Atenção Crítica';
+  } else if (readinessPercent === 100) {
+    level = 'apto';
+    statusLabel = 'Apto para Exportação UE';
+  }
+
+  return {
+    totalCount: criteria.length,
+    applicableCount,
+    compliantCount,
+    pendingCount,
+    naCount,
+    criticalPendingCount,
+    readinessPercent,
+    level,
+    statusLabel,
+  };
+}
+
+export function getPendingActionItems(
+  criteria: AuditCriterion[],
+  statuses: AuditStatusMap,
+): AuditCriterion[] {
+  const severityRank: Record<AuditSeverity, number> = {
+    critical: 0,
+    major: 1,
+    recommended: 2,
+  };
+
+  return criteria
+    .filter((item) => (statuses[item.id] ?? 'pending') === 'pending')
+    .sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
+}
