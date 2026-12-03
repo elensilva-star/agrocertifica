@@ -69,3 +69,61 @@ test('computes higher mature net margin per bag in Fairtrade quick mode vs conve
   assert.ok(res.certifiedMatureDre.netMarginPerBagBrl > res.conventionalDre.netMarginPerBagBrl);
   assert.ok(res.fiveYearIncrementalGainBrl > 0);
 });
+
+test('recalculates NY bag values in BRL and EUR when PTAX exchange rates update', () => {
+  const atOldFx = convertNyQuoteToBag({
+    nyCentsPerLb: 225,
+    differentialUsdPerBag: -15,
+    usdBrl: 5.0,
+    eurBrl: 5.5,
+  });
+  const atNewFx = convertNyQuoteToBag({
+    nyCentsPerLb: 225,
+    differentialUsdPerBag: -15,
+    usdBrl: 5.8,
+    eurBrl: 6.2,
+  });
+
+  assert.equal(atOldFx.netUsdPerBag, atNewFx.netUsdPerBag);
+  assert.ok(atNewFx.netBrlPerBag > atOldFx.netBrlPerBag);
+  assert.notEqual(atNewFx.netEurPerBag.toFixed(2), atOldFx.netEurPerBag.toFixed(2));
+});
+
+test('getTechnicalDefaultsForQuickMode restores reference costs while respecting producer area', async () => {
+  const { COFFEE_TYPES_META, getTechnicalDefaultsForQuickMode, ROI_SCENARIO_PRESETS } = await import('./roiCalculator');
+  const defaults = getTechnicalDefaultsForQuickMode('arabica', 50, true, 'rainforest');
+
+  assert.equal(defaults.farmingCostPerHaBrl, COFFEE_TYPES_META.arabica.defaultCostPerHaBrl);
+  assert.equal(defaults.initialCapexBrl, Math.round(ROI_SCENARIO_PRESETS.rainforest.baseCapexBrl * 0.8));
+  assert.ok(defaults.annualAuditOpexBrl < ROI_SCENARIO_PRESETS.rainforest.baseOpexAuditBrl);
+});
+
+test('returns clean zeroed state without NaN or Infinity when reset to 0 inputs', () => {
+  const res = calculateRoiAndCashflow(
+    {
+      mode: 'quick',
+      coffeeType: 'arabica',
+      baseBagPriceBrl: 0,
+      areaHa: 0,
+      productivityBagsPerHa: 0,
+      hasCooperative: true,
+      scenario: 'rainforest',
+      farmingCostPerHaBrl: 0,
+      initialCapexBrl: 0,
+      annualAuditOpexBrl: 0,
+      annualLabIsoBrl: 0,
+      premiumPercent: 0,
+      usdBrl: 5.7,
+      eurBrl: 6.15,
+    },
+    'en',
+  );
+
+  assert.equal(res.isZeroed, true);
+  assert.equal(res.paybackLabel, '—');
+  assert.equal(res.conventionalDre.grossRevenueBrl, 0);
+  assert.equal(res.conventionalDre.profitPerHaBrl, 0);
+  assert.equal(res.conventionalDre.netMarginPerBagBrl, 0);
+  assert.ok(Number.isFinite(res.fiveYearIncrementalGainBrl));
+  assert.equal(res.yearlyCashflow[0].yearLabel, 'Year 1');
+});

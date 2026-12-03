@@ -1,12 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
-import { GLOSSARY_TOOLTIPS } from '../data/coffeeGuideData';
+import { GUIDE_CHECKLIST_BY_LOCALE } from '../i18n/guideAndChecklistI18n';
+import type { Locale } from '../i18n/translations';
 
-export const GlossarySection: React.FC = () => {
+interface GlossarySectionProps {
+  locale: Locale;
+}
+
+export const GlossarySection: React.FC<GlossarySectionProps> = ({ locale }) => {
   const [query, setQuery] = useState('');
+  const bundle = GUIDE_CHECKLIST_BY_LOCALE[locale];
+  const ui = bundle.glossaryUi;
 
   const terms = useMemo(() => {
-    const all = Object.entries(GLOSSARY_TOOLTIPS);
+    const all = Object.entries(bundle.glossary);
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return all;
     return all.filter(
@@ -15,7 +22,7 @@ export const GlossarySection: React.FC = () => {
         def.title.toLowerCase().includes(trimmed) ||
         def.summary.toLowerCase().includes(trimmed),
     );
-  }, [query]);
+  }, [bundle.glossary, query]);
 
   return (
     <section id="glossario" className="scroll-mt-20 py-12 sm:py-16">
@@ -23,16 +30,16 @@ export const GlossarySection: React.FC = () => {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-              Referência Rápida de Campo
+              {ui.kicker}
             </p>
             <h2 className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332]">
-              Glossário Técnico &amp; Siglas de Exportação
+              {ui.title}
             </h2>
           </div>
 
           <div className="relative w-full md:w-72">
             <label htmlFor="glossary-search" className="sr-only">
-              Buscar termo técnico no glossário
+              {ui.searchLabel}
             </label>
             <Search
               className="w-4 h-4 text-[#1F2937]/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -43,7 +50,7 @@ export const GlossarySection: React.FC = () => {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filtrar termo (ex.: FOB, COB)..."
+              placeholder={ui.searchPlaceholder}
               className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-sm text-[#1F2937] placeholder:text-[#1F2937]/50"
             />
           </div>
@@ -69,7 +76,7 @@ export const GlossarySection: React.FC = () => {
 
         {terms.length === 0 && (
           <div className="mt-6 bg-white rounded-xl border border-[#1F2937]/12 p-6 text-center text-sm text-[#1F2937]/75">
-            Nenhum termo técnico corresponde à busca &ldquo;{query}&rdquo;.
+            {ui.emptyResult} &ldquo;{query}&rdquo;.
           </div>
         )}
       </div>

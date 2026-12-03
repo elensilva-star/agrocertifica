@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/translations';
+
 export type CoffeeTypeId = 'arabica' | 'robusta';
 export type RoiScenarioId = '4c' | 'rainforest' | 'fairtrade' | 'organic';
 export type CalculatorMode = 'quick' | 'advanced';
@@ -99,6 +101,10 @@ export function convertNyQuoteToBag(input: NyQuoteConversionInput): NyQuoteConve
   const usdFx = Math.max(0.01, Number.isFinite(input.usdBrl) ? input.usdBrl : 5.7);
   const eurFx = Math.max(0.01, Number.isFinite(input.eurBrl) ? input.eurBrl : 6.15);
 
+  if (cents === 0) {
+    return { grossUsdPerBag: 0, netUsdPerBag: 0, netBrlPerBag: 0, netEurPerBag: 0 };
+  }
+
   const grossUsdPerBag = (cents / 100) * OFFICIAL_NY_LBS_PER_BAG;
   const netUsdPerBag = Math.max(0, grossUsdPerBag + diff);
   const netBrlPerBag = netUsdPerBag * usdFx;
@@ -153,6 +159,7 @@ export interface YearlyCashflowPoint {
 }
 
 export interface RoiSimulationResult {
+  isZeroed?: boolean;
   effectiveCapexBrl: number;
   effectiveAuditOpexBrl: number;
   effectiveLabIsoBrl: number;
@@ -165,6 +172,95 @@ export interface RoiSimulationResult {
   paybackLabel: string;
   fiveYearIncrementalGainBrl: number;
 }
+
+const ROI_LOCALE_TEXT: Record<
+  Locale,
+  {
+    intl: string;
+    convLabel: string;
+    yearPrefix: string;
+    phaseTransition: string;
+    phaseOrganic: string;
+    phaseCertified: string;
+    harvestsUnit: string;
+    over5: string;
+    organicShort: string;
+    decimalComma: boolean;
+  }
+> = {
+  pt: {
+    intl: 'pt-BR',
+    convLabel: 'Café Convencional',
+    yearPrefix: 'Ano',
+    phaseTransition: 'Transição Orgânica (-15% prod., preço conv.)',
+    phaseOrganic: 'Orgânico Certificado',
+    phaseCertified: 'Certificado',
+    harvestsUnit: 'safras',
+    over5: 'Acima de 5 safras',
+    organicShort: 'Orgânico',
+    decimalComma: true,
+  },
+  en: {
+    intl: 'en-US',
+    convLabel: 'Conventional Coffee',
+    yearPrefix: 'Year',
+    phaseTransition: 'Organic Transition (-15% yield, conv. price)',
+    phaseOrganic: 'Certified Organic',
+    phaseCertified: 'Certified',
+    harvestsUnit: 'harvests',
+    over5: 'Over 5 harvests',
+    organicShort: 'Organic',
+    decimalComma: false,
+  },
+  fr: {
+    intl: 'fr-FR',
+    convLabel: 'Café Conventionnel',
+    yearPrefix: 'An',
+    phaseTransition: 'Conversion Bio (-15 % rend., prix conv.)',
+    phaseOrganic: 'Bio Certifié',
+    phaseCertified: 'Certifié',
+    harvestsUnit: 'récoltes',
+    over5: 'Plus de 5 récoltes',
+    organicShort: 'Bio UE',
+    decimalComma: true,
+  },
+  de: {
+    intl: 'de-DE',
+    convLabel: 'Konventioneller Kaffee',
+    yearPrefix: 'Jahr',
+    phaseTransition: 'Bio-Umstellung (-15 % Ertrag, konv. Preis)',
+    phaseOrganic: 'Bio-Zertifiziert',
+    phaseCertified: 'Zertifiziert',
+    harvestsUnit: 'Ernten',
+    over5: 'Über 5 Ernten',
+    organicShort: 'EU-Bio',
+    decimalComma: true,
+  },
+  es: {
+    intl: 'es-ES',
+    convLabel: 'Café Convencional',
+    yearPrefix: 'Año',
+    phaseTransition: 'Transición Orgánica (-15% prod., precio conv.)',
+    phaseOrganic: 'Orgánico Certificado',
+    phaseCertified: 'Certificado',
+    harvestsUnit: 'cosechas',
+    over5: 'Más de 5 cosechas',
+    organicShort: 'Orgánico',
+    decimalComma: true,
+  },
+  it: {
+    intl: 'it-IT',
+    convLabel: 'Caffè Convenzionale',
+    yearPrefix: 'Anno',
+    phaseTransition: 'Conversione Bio (-15% resa, prezzo conv.)',
+    phaseOrganic: 'Biologico Certificato',
+    phaseCertified: 'Certificato',
+    harvestsUnit: 'raccolti',
+    over5: 'Oltre 5 raccolti',
+    organicShort: 'Biologico',
+    decimalComma: true,
+  },
+};
 
 export function getTechnicalDefaultsForQuickMode(
   coffeeType: CoffeeTypeId,
@@ -186,11 +282,63 @@ export function getTechnicalDefaultsForQuickMode(
   };
 }
 
-export function calculateRoiAndCashflow(input: RoiSimulationInput): RoiSimulationResult {
-  const area = Math.max(0.5, Number.isFinite(input.areaHa) ? input.areaHa : 1);
-  const yieldPerHa = Math.max(1, Number.isFinite(input.productivityBagsPerHa) ? input.productivityBagsPerHa : 20);
-  const basePrice = Math.max(100, Number.isFinite(input.baseBagPriceBrl) ? input.baseBagPriceBrl : 1500);
+export function calculateRoiAndCashflow(
+  input: RoiSimulationInput,
+  locale: Locale = 'pt',
+): RoiSimulationResult {
+  const loc = ROI_LOCALE_TEXT[locale];
   const preset = ROI_SCENARIO_PRESETS[input.scenario];
+  const certShortLabel = input.scenario === 'organic' ? loc.organicShort : preset.shortLabel;
+
+  const isZeroed =
+    !Number.isFinite(input.areaHa) ||
+    !Number.isFinite(input.productivityBagsPerHa) ||
+    !Number.isFinite(input.baseBagPriceBrl) ||
+    input.areaHa <= 0 ||
+    input.productivityBagsPerHa <= 0 ||
+    input.baseBagPriceBrl <= 0;
+
+  if (isZeroed) {
+    const emptyDre = (label: string): DreColumn => ({
+      label,
+      totalBags: 0,
+      pricePerBagBrl: 0,
+      grossRevenueBrl: 0,
+      totalCostsBrl: 0,
+      netProfitBrl: 0,
+      profitPerHaBrl: 0,
+      netMarginPerBagBrl: 0,
+    });
+    const yearlyCashflow: YearlyCashflowPoint[] = [1, 2, 3, 4, 5].map((year) => ({
+      year,
+      yearLabel: `${loc.yearPrefix} ${year}`,
+      phaseLabel: '—',
+      conventionalAnnualProfitBrl: 0,
+      conventionalCumulativeBrl: 0,
+      certifiedAnnualCashflowBrl: 0,
+      certifiedCumulativeBrl: 0,
+      incrementalCumulativeBrl: 0,
+    }));
+
+    return {
+      isZeroed: true,
+      effectiveCapexBrl: 0,
+      effectiveAuditOpexBrl: 0,
+      effectiveLabIsoBrl: 0,
+      effectiveFarmingCostPerHaBrl: 0,
+      effectivePremiumPercent: 0,
+      conventionalDre: emptyDre(loc.convLabel),
+      certifiedMatureDre: emptyDre(certShortLabel),
+      yearlyCashflow,
+      paybackYears: null,
+      paybackLabel: '—',
+      fiveYearIncrementalGainBrl: 0,
+    };
+  }
+
+  const area = Math.max(0.5, input.areaHa);
+  const yieldPerHa = Math.max(1, input.productivityBagsPerHa);
+  const basePrice = Math.max(100, input.baseBagPriceBrl);
 
   const quickDefaults = getTechnicalDefaultsForQuickMode(
     input.coffeeType,
@@ -231,17 +379,17 @@ export function calculateRoiAndCashflow(input: RoiSimulationInput): RoiSimulatio
   const convNet = convGross - convTotalCosts;
 
   const conventionalDre: DreColumn = {
-    label: 'Café Convencional',
+    label: loc.convLabel,
     totalBags: convBags,
     pricePerBagBrl: basePrice,
     grossRevenueBrl: convGross,
     totalCostsBrl: convTotalCosts,
     netProfitBrl: convNet,
-    profitPerHaBrl: convNet / area,
-    netMarginPerBagBrl: convNet / convBags,
+    profitPerHaBrl: area > 0 ? convNet / area : 0,
+    netMarginPerBagBrl: convBags > 0 ? convNet / convBags : 0,
   };
 
-  // Certified mature annual DRE (Year 3+ for organic; Year 1+ operational for other seals excluding initial CAPEX)
+  // Certified mature annual DRE
   const certPricePerBag = basePrice * (1 + effectivePremiumPercent / 100);
   const certBags = convBags;
   const certGross = certBags * certPricePerBag;
@@ -250,14 +398,14 @@ export function calculateRoiAndCashflow(input: RoiSimulationInput): RoiSimulatio
   const certNet = certGross - certTotalOpexCosts;
 
   const certifiedMatureDre: DreColumn = {
-    label: preset.shortLabel,
+    label: certShortLabel,
     totalBags: certBags,
     pricePerBagBrl: certPricePerBag,
     grossRevenueBrl: certGross,
     totalCostsBrl: certTotalOpexCosts,
     netProfitBrl: certNet,
-    profitPerHaBrl: certNet / area,
-    netMarginPerBagBrl: certNet / certBags,
+    profitPerHaBrl: area > 0 ? certNet / area : 0,
+    netMarginPerBagBrl: certBags > 0 ? certNet / certBags : 0,
   };
 
   // 5-Year Cumulative Cashflow Simulation
@@ -282,12 +430,12 @@ export function calculateRoiAndCashflow(input: RoiSimulationInput): RoiSimulatio
 
     yearlyCashflow.push({
       year,
-      yearLabel: `Ano ${year}`,
+      yearLabel: `${loc.yearPrefix} ${year}`,
       phaseLabel: isOrganicTransitionYear
-        ? 'Transição Orgânica (-15% prod., preço conv.)'
+        ? loc.phaseTransition
         : input.scenario === 'organic'
-          ? `Orgânico Certificado (+${effectivePremiumPercent}%)`
-          : `Certificado ${preset.shortLabel} (+${effectivePremiumPercent}%)`,
+          ? `${loc.phaseOrganic} (+${effectivePremiumPercent}%)`
+          : `${loc.phaseCertified} ${certShortLabel} (+${effectivePremiumPercent}%)`,
       conventionalAnnualProfitBrl: convNet,
       conventionalCumulativeBrl: convCum,
       certifiedAnnualCashflowBrl: certAnnualNet,
@@ -296,14 +444,11 @@ export function calculateRoiAndCashflow(input: RoiSimulationInput): RoiSimulatio
     });
   }
 
-  // Compute Payback of Initial CAPEX (fractional harvest count based on incremental cumulative gain over conventional, or cumulative certified cashflow recovering CAPEX)
-  // Specifically: payback is when incremental cumulative gain vs conventional >= 0 (or recovers initial CAPEX)
   let paybackYears: number | null = null;
   for (let i = 0; i < yearlyCashflow.length; i += 1) {
     const pt = yearlyCashflow[i];
     if (pt.incrementalCumulativeBrl >= 0) {
       if (i === 0) {
-        // Paid back within Year 1
         const gainBeforeCapex = pt.incrementalCumulativeBrl + effectiveCapexBrl;
         if (gainBeforeCapex > 0 && effectiveCapexBrl > 0) {
           paybackYears = Math.max(0.2, Math.min(1, effectiveCapexBrl / gainBeforeCapex));
@@ -320,12 +465,18 @@ export function calculateRoiAndCashflow(input: RoiSimulationInput): RoiSimulatio
     }
   }
 
-  const paybackLabel =
+  const paybackFormatted =
     paybackYears !== null
-      ? `${paybackYears.toFixed(1).replace('.', ',')} safras`
-      : 'Acima de 5 safras';
+      ? loc.decimalComma
+        ? paybackYears.toFixed(1).replace('.', ',')
+        : paybackYears.toFixed(1)
+      : null;
+
+  const paybackLabel =
+    paybackFormatted !== null ? `${paybackFormatted} ${loc.harvestsUnit}` : loc.over5;
 
   return {
+    isZeroed: false,
     effectiveCapexBrl,
     effectiveAuditOpexBrl,
     effectiveLabIsoBrl,
@@ -340,11 +491,16 @@ export function calculateRoiAndCashflow(input: RoiSimulationInput): RoiSimulatio
   };
 }
 
-export function formatEUR(value: number, decimals = 2): string {
-  return new Intl.NumberFormat('pt-BR', {
+export function formatEUR(
+  value: number,
+  decimals = 2,
+  locale: Locale = 'pt',
+): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return new Intl.NumberFormat(ROI_LOCALE_TEXT[locale].intl, {
     style: 'currency',
     currency: 'EUR',
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(value);
+  }).format(safe);
 }

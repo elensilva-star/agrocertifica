@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  detectWizardConflicts,
   evaluateCertificationWizard,
+  isWizardComplete,
   simulateCertification,
 } from './certificationSim';
 
@@ -97,4 +99,120 @@ test('wizard provides dual certification & 24-36 month conversion guidance for o
   assert.match(res.estimatedTimeLabel, /24 a 36 meses/i);
   assert.match(res.eudrGeoRequirement, /Ponto único/i);
   assert.ok(res.alerts.some((a) => a.id === 'organic-dual'));
+});
+
+test('isWizardComplete requires all 9 selections including geoType and starts false for blank state', () => {
+  assert.equal(isWizardComplete({}), false);
+  assert.equal(
+    isWizardComplete({
+      profile: 'cooperative',
+      area: '4_to_50ha',
+      deforestation: 'pre_2020',
+      inputs: 'synthetic_mip',
+      organicIntent: 'none',
+      postHarvest: 'complete',
+      salesChannel: 'via_coop',
+      desiredSeal: 'recommended',
+    }),
+    false,
+  );
+  assert.equal(
+    isWizardComplete({
+      profile: 'cooperative',
+      area: '4_to_50ha',
+      deforestation: 'pre_2020',
+      geoType: 'polygon_geojson',
+      inputs: 'synthetic_mip',
+      organicIntent: 'none',
+      postHarvest: 'complete',
+      salesChannel: 'via_coop',
+      desiredSeal: 'recommended',
+    }),
+    true,
+  );
+});
+
+test('detectWizardConflicts catches Rules (a) Fairtrade+Patronal, (b) Post-2020+EU, (c) Synthetic+ImmediateOrganic, and (d) >4ha+SinglePoint', () => {
+  const conflicts = detectWizardConflicts({
+    profile: 'individual_hired',
+    desiredSeal: 'fairtrade',
+    area: '4_to_50ha',
+    geoType: 'single_point',
+    deforestation: 'post_2020',
+    salesChannel: 'direct_export',
+    inputs: 'synthetic_mip',
+    organicIntent: 'immediate_no_transition',
+  });
+
+  assert.equal(conflicts.length, 4);
+  assert.deepEqual(
+    conflicts.map((c) => c.id),
+    [
+      'fairtrade_hired_estate',
+      'eudr_post2020_eu',
+      'organic_synthetic_immediate',
+      'eudr_area_over4ha_single_point',
+    ],
+  );
+
+  // Bidirectional resolution for Conflict 4: switching to polygon_geojson or <=4ha clears it
+  assert.equal(
+    detectWizardConflicts({ area: 'over_50ha', geoType: 'polygon_geojson' }).length,
+    0,
+  );
+  assert.equal(
+    detectWizardConflicts({ area: 'up_to_4ha', geoType: 'single_point' }).length,
+    0,
+  );
+
+  // Switching salesChannel to non_eu clears EUDR EU conflict
+  const nonEuConflicts = detectWizardConflicts({
+    deforestation: 'post_2020',
+    salesChannel: 'non_eu',
+  });
+  assert.equal(nonEuConflicts.length, 0);
+});
+
+test('evaluates wizard output cleanly in English and Italian without Portuguese leakage', () => {
+  const en = evaluateCertificationWizard(
+    {
+      profile: 'cooperative',
+      area: 'up_to_4ha',
+      deforestation: 'pre_2020',
+      geoType: 'single_point',
+      inputs: 'organic_transition',
+      organicIntent: 'transition_2_3y',
+      postHarvest: 'complete',
+      salesChannel: 'via_coop',
+      desiredSeal: 'fairtrade',
+    },
+    'en',
+  );
+  assert.match(en.recommendedSeal, /Dual Certification/i);
+  assert.match(en.estimatedTimeLabel, /24 to 36 months/i);
+
+  const esConflict = detectWizardConflicts(
+    { area: '4_to_50ha', geoType: 'single_point' },
+    'es',
+  );
+  assert.equal(esConflict.length, 1);
+  assert.match(esConflict[0].message, /polígono georreferenciado/i);
+
+  const it = evaluateCertificationWizard(
+    {
+      profile: 'individual_hired',
+      area: 'over_50ha',
+      deforestation: 'pre_2020',
+      geoType: 'polygon_geojson',
+      inputs: 'synthetic_mip',
+      organicIntent: 'none',
+      postHarvest: 'complete',
+      salesChannel: 'non_eu',
+      desiredSeal: 'rainforest_4c',
+    },
+    'it',
+  );
+  assert.equal(it.eudrBlocked, false);
+  assert.match(it.recommendedSeal, /Brasile|Extra-UE/i);
+  assert.ok(it.alerts.some((a) => a.id === 'non-eu-channel'));
 });

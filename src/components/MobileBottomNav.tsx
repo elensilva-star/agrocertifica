@@ -40,7 +40,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 }) => {
   return (
     <nav
-      aria-label="Navegação rápida mobile"
+      aria-label={TRANSLATIONS[locale].nav.mobileBottomNavAria}
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#1F2937]/12 h-[60px] px-1"
     >
       <div className="grid grid-cols-5 h-full max-w-lg mx-auto">

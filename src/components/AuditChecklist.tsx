@@ -10,7 +10,9 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { AUDIT_CATEGORIES, AUDIT_CRITERIA } from '../data/coffeeGuideData';
+import { useLocale } from '../i18n/LocaleContext';
+import { GUIDE_CHECKLIST_BY_LOCALE } from '../i18n/guideAndChecklistI18n';
+import { TRANSLATIONS, type Locale } from '../i18n/translations';
 import {
   evaluateAuditReadiness,
   getPendingActionItems,
@@ -35,13 +37,19 @@ const DEFAULT_STATUSES: AuditStatusMap = {
   'pos-2': 'pending',
 };
 
-const SEVERITY_LABEL: Record<'critical' | 'major' | 'recommended', string> = {
-  critical: 'Requisito Crítico',
-  major: 'Requisito Maior',
-  recommended: 'Boas Práticas',
-};
+interface AuditChecklistProps {
+  locale?: Locale;
+}
 
-export const AuditChecklist: React.FC = () => {
+export const AuditChecklist: React.FC<AuditChecklistProps> = ({ locale }) => {
+  const contextLocale = useLocale();
+  const activeLocale = locale ?? contextLocale;
+  const bundle = GUIDE_CHECKLIST_BY_LOCALE[activeLocale] ?? GUIDE_CHECKLIST_BY_LOCALE.pt;
+  const ui = bundle.auditUi;
+  const auditCategories = bundle.auditCategories;
+  const auditCriteria = bundle.auditCriteria;
+  const regulatoryBadge = TRANSLATIONS[activeLocale].common.regulatoryGovernanceBadge;
+
   const [statuses, setStatuses] = useState<AuditStatusMap>(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
@@ -66,21 +74,24 @@ export const AuditChecklist: React.FC = () => {
     }
   }, [statuses]);
 
-  const summary = useMemo(() => evaluateAuditReadiness(AUDIT_CRITERIA, statuses), [statuses]);
+  const summary = useMemo(
+    () => evaluateAuditReadiness(auditCriteria, statuses, activeLocale),
+    [auditCriteria, statuses, activeLocale],
+  );
   const pendingActionItems = useMemo(
-    () => getPendingActionItems(AUDIT_CRITERIA, statuses),
-    [statuses],
+    () => getPendingActionItems(auditCriteria, statuses),
+    [auditCriteria, statuses],
   );
 
   const visibleCategories = useMemo(() => {
-    if (categoryFilter === 'all') return AUDIT_CATEGORIES;
-    return AUDIT_CATEGORIES.filter((cat) => cat.id === categoryFilter);
-  }, [categoryFilter]);
+    if (categoryFilter === 'all') return auditCategories;
+    return auditCategories.filter((cat) => cat.id === categoryFilter);
+  }, [auditCategories, categoryFilter]);
 
   const filteredByCategory = useMemo(() => {
-    const map = new Map<AuditCategoryId, typeof AUDIT_CRITERIA>();
+    const map = new Map<AuditCategoryId, typeof auditCriteria>();
     for (const cat of visibleCategories) {
-      const items = AUDIT_CRITERIA.filter((item) => {
+      const items = auditCriteria.filter((item) => {
         if (item.category !== cat.id) return false;
         const st = statuses[item.id] ?? 'pending';
         if (statusFilter === 'pending' && st !== 'pending') return false;
@@ -92,7 +103,7 @@ export const AuditChecklist: React.FC = () => {
       }
     }
     return map;
-  }, [statusFilter, statuses, visibleCategories]);
+  }, [auditCriteria, statusFilter, statuses, visibleCategories]);
 
   const setItemStatus = (id: string, nextStatus: AuditStatus) => {
     setStatuses((prev) => ({ ...prev, [id]: nextStatus }));
@@ -137,6 +148,10 @@ export const AuditChecklist: React.FC = () => {
           };
 
   const StatusIcon = statusTone.Icon;
+  const formattedActionStats = ui.actionPlanStats
+    .replace('{pct}', String(summary.readinessPercent))
+    .replace('{pending}', String(pendingActionItems.length))
+    .replace('{critical}', String(summary.criticalPendingCount));
 
   return (
     <section id="checklist-lmr" className="scroll-mt-20 py-10 sm:py-14 border-b border-[#1F2937]/10">
@@ -144,15 +159,21 @@ export const AuditChecklist: React.FC = () => {
         {/* Section Header & Quick Jump Between Tools A and B */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 no-print">
           <div className="max-w-3xl">
+            <div
+              data-testid="regulatory-governance-badge-checklist"
+              className="mb-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#1B4332]/20 bg-white text-xs font-medium text-[#1B4332]"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#15803D] shrink-0" aria-hidden="true" />
+              <span>{regulatoryBadge}</span>
+            </div>
+
             <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-              Ferramentas Práticas de Campo · Brasil + União Europeia
+              {ui.kicker}
             </p>
             <h2 className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332] text-balance">
-              Checklist de Conformidade &amp; Buscador de Defensivos (LMR UE)
+              {ui.title}
             </h2>
-            <p className="mt-2.5 text-base text-[#1F2937]/80 leading-relaxed">
-              Valide os 4 pilares obrigatórios para embarque à União Europeia, gere seu Plano de Ação imprimível e pesquise em tempo real o status de 15 princípios ativos frente ao LMR europeu.
-            </p>
+            <p className="mt-2.5 text-base text-[#1F2937]/80 leading-relaxed">{ui.subtitle}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -161,14 +182,14 @@ export const AuditChecklist: React.FC = () => {
               className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#1B4332] text-white text-xs sm:text-sm font-semibold whitespace-nowrap hover:bg-[#143326] transition-colors"
             >
               <ClipboardCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>A) Checklist Brasil + UE</span>
+              <span>{ui.jumpChecklist}</span>
             </a>
             <a
               href="#ferramenta-defensivos"
               className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-white border border-[#1B4332]/25 text-[#1B4332] text-xs sm:text-sm font-semibold whitespace-nowrap hover:bg-[#F9F8F6] transition-colors"
             >
               <FlaskConical className="w-4 h-4 shrink-0 text-[#D97706]" aria-hidden="true" />
-              <span>B) Buscador LMR (15 Ativos)</span>
+              <span>{ui.jumpPesticides}</span>
             </a>
           </div>
         </div>
@@ -185,20 +206,16 @@ export const AuditChecklist: React.FC = () => {
                   <StatusIcon className={`w-6 h-6 ${statusTone.text}`} aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-xs font-semibold text-[#1F2937]/70">
-                    Prontidão para Exportação (Brasil + UE)
-                  </p>
+                  <p className="text-xs font-semibold text-[#1F2937]/70">{ui.readinessHeading}</p>
                   <p data-testid="audit-status-label" className={`text-lg font-bold ${statusTone.text}`}>
-                    {summary.statusLabel}
+                    {ui.readinessLabels[summary.level] ?? summary.statusLabel}
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-5 sm:gap-7">
                 <div>
-                  <span className="block text-xs text-[#1F2937]/70">
-                    % de Prontidão para Exportação
-                  </span>
+                  <span className="block text-xs text-[#1F2937]/70">{ui.readinessPercentLabel}</span>
                   <span
                     data-testid="audit-percent"
                     className="text-xl font-bold text-[#1B4332] tabular-nums"
@@ -207,7 +224,7 @@ export const AuditChecklist: React.FC = () => {
                   </span>
                 </div>
                 <div>
-                  <span className="block text-xs text-[#1F2937]/70">Críticos Pendentes</span>
+                  <span className="block text-xs text-[#1F2937]/70">{ui.criticalPendingLabel}</span>
                   <span
                     data-testid="audit-critical-pending"
                     className={`text-xl font-bold tabular-nums ${
@@ -226,7 +243,7 @@ export const AuditChecklist: React.FC = () => {
                     className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
                   >
                     <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Imprimir Plano de Ação</span>
+                    <span>{ui.printBtn}</span>
                   </button>
 
                   <button
@@ -237,19 +254,19 @@ export const AuditChecklist: React.FC = () => {
                   >
                     <span>
                       {showActionPlanPreview
-                        ? 'Ocultar Resumo'
-                        : `Ver Pendências (${pendingActionItems.length})`}
+                        ? ui.hideSummary
+                        : `${ui.viewPendingPrefix} (${pendingActionItems.length})`}
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleReset}
-                    aria-label="Restaurar Checklist Padrão"
+                    aria-label={ui.resetAria}
                     className="inline-flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-lg border border-[#1F2937]/15 bg-white hover:bg-[#F9F8F6] text-xs font-semibold text-[#1F2937]/80 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>Restaurar</span>
+                    <span>{ui.resetBtn}</span>
                   </button>
                 </div>
               </div>
@@ -261,7 +278,7 @@ export const AuditChecklist: React.FC = () => {
                 aria-valuenow={summary.readinessPercent}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-label="Percentual de prontidão para exportação"
+                aria-label={ui.progressAria}
                 className="h-3 w-full rounded-full bg-[#F9F8F6] border border-[#1F2937]/10 overflow-hidden"
               >
                 <div
@@ -281,14 +298,13 @@ export const AuditChecklist: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#1F2937]/10">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-[#6F3E2C]">
-                    Resumo Imprimível · AgroCertifica
+                    {ui.actionPlanKicker}
                   </p>
                   <h3 className="mt-1 font-serif text-xl font-bold text-[#1B4332]">
-                    Plano de Ação de Conformidade para Exportação (Pendências)
+                    {ui.actionPlanTitle}
                   </h3>
                   <p className="mt-1 text-xs text-[#1F2937]/75 tabular-nums">
-                    Prontidão atual: {summary.readinessPercent}% · {pendingActionItems.length}{' '}
-                    item(ns) pendente(s) ({summary.criticalPendingCount} crítico(s))
+                    {formattedActionStats}
                   </p>
                 </div>
                 <button
@@ -297,22 +313,20 @@ export const AuditChecklist: React.FC = () => {
                   className="no-print inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-lg bg-[#1B4332] text-white text-xs font-semibold hover:bg-[#143326] transition-colors cursor-pointer self-start sm:self-auto"
                 >
                   <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Enviar para Impressão / PDF</span>
+                  <span>{ui.sendPrintBtn}</span>
                 </button>
               </div>
 
               {pendingActionItems.length === 0 ? (
                 <div className="mt-4 p-4 rounded-lg bg-[#15803D]/10 border border-[#15803D]/25 text-sm font-semibold text-[#15803D] flex items-center gap-2">
                   <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-                  <span>
-                    Nenhuma pendência registrada! Todos os requisitos aplicáveis dos 4 pilares estão marcados como conformes.
-                  </span>
+                  <span>{ui.noPendingMsg}</span>
                 </div>
               ) : (
                 <ol className="mt-4 space-y-3">
                   {pendingActionItems.map((item, idx) => {
                     const catLabel =
-                      AUDIT_CATEGORIES.find((c) => c.id === item.category)?.label ?? '';
+                      auditCategories.find((c) => c.id === item.category)?.label ?? '';
                     return (
                       <li
                         key={item.id}
@@ -333,7 +347,7 @@ export const AuditChecklist: React.FC = () => {
                                     : 'text-[#1B4332]'
                               }`}
                             >
-                              {SEVERITY_LABEL[item.severity]}
+                              {ui.severityLabels[item.severity]}
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="text-[#6F3E2C] font-medium">{catLabel}</span>
@@ -342,7 +356,7 @@ export const AuditChecklist: React.FC = () => {
                             {item.title}
                           </p>
                           <p className="text-xs text-[#1F2937]/80 leading-relaxed">
-                            <strong>Ação / Evidência requerida:</strong> {item.evidenceExample}
+                            <strong>{ui.actionRequiredLabel}</strong> {item.evidenceExample}
                           </p>
                         </div>
                       </li>
@@ -355,7 +369,7 @@ export const AuditChecklist: React.FC = () => {
 
           {/* Filter Bar */}
           <div className="mt-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por pilar">
+            <div className="flex flex-wrap gap-2" role="group" aria-label={ui.filterPillarAria}>
               <button
                 type="button"
                 onClick={() => setCategoryFilter('all')}
@@ -365,9 +379,9 @@ export const AuditChecklist: React.FC = () => {
                     : 'bg-white text-[#1F2937] border border-[#1F2937]/15 hover:border-[#1B4332]/40'
                 }`}
               >
-                Todos os 4 Pilares ({AUDIT_CRITERIA.length})
+                {ui.allPillarsPrefix} ({auditCriteria.length})
               </button>
-              {AUDIT_CATEGORIES.map((cat) => (
+              {auditCategories.map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
@@ -386,9 +400,9 @@ export const AuditChecklist: React.FC = () => {
             <div className="flex items-center gap-1 p-1 rounded-lg bg-white border border-[#1F2937]/12 self-start xl:self-auto">
               {(
                 [
-                  { id: 'all', label: 'Todos' },
-                  { id: 'pending', label: 'Pendentes' },
-                  { id: 'compliant', label: 'Conformes' },
+                  { id: 'all', label: ui.statusAll },
+                  { id: 'pending', label: ui.statusPending },
+                  { id: 'compliant', label: ui.statusCompliant },
                 ] as const
               ).map((tab) => (
                 <button
@@ -411,11 +425,9 @@ export const AuditChecklist: React.FC = () => {
           {filteredByCategory.size === 0 ? (
             <div className="mt-6 bg-white rounded-xl border border-[#1F2937]/12 p-8 text-center no-print">
               <p className="font-serif text-base font-semibold text-[#1B4332]">
-                Nenhum critério encontrado neste filtro.
+                {ui.emptyFilterTitle}
               </p>
-              <p className="mt-1 text-sm text-[#1F2937]/75">
-                Altere os filtros de pilar ou status para visualizar os demais requisitos.
-              </p>
+              <p className="mt-1 text-sm text-[#1F2937]/75">{ui.emptyFilterSubtitle}</p>
             </div>
           ) : (
             <div className="mt-6 space-y-8 no-print" data-testid="audit-list">
@@ -432,7 +444,7 @@ export const AuditChecklist: React.FC = () => {
                       </h3>
                       <span className="text-xs font-semibold text-[#1F2937]/65 tabular-nums">
                         {items.filter((i) => statuses[i.id] === 'compliant').length}/{items.length}{' '}
-                        conformes
+                        {ui.compliantCountSuffix}
                       </span>
                     </div>
 
@@ -465,7 +477,7 @@ export const AuditChecklist: React.FC = () => {
                                           : 'text-[#1B4332]'
                                     }`}
                                   >
-                                    {SEVERITY_LABEL[item.severity]}
+                                    {ui.severityLabels[item.severity]}
                                   </span>
                                   <span aria-hidden="true" className="text-[#1F2937]/40">
                                     ·
@@ -482,14 +494,14 @@ export const AuditChecklist: React.FC = () => {
                                     {isCompliant ? (
                                       <>
                                         <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                        <span>Conforme</span>
+                                        <span>{ui.statusCompliantBadge}</span>
                                       </>
                                     ) : isNa ? (
-                                      <span>Não Aplicável</span>
+                                      <span>{ui.statusNaBadge}</span>
                                     ) : (
                                       <>
                                         <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                                        <span>Pendente</span>
+                                        <span>{ui.statusPendingBadge}</span>
                                       </>
                                     )}
                                   </span>
@@ -512,7 +524,7 @@ export const AuditChecklist: React.FC = () => {
 
                                 <p className="mt-2 text-xs text-[#1F2937]/70 leading-relaxed">
                                   <strong className="font-semibold text-[#6F3E2C]">
-                                    Evidência exigida:
+                                    {ui.evidenceRequiredLabel}
                                   </strong>{' '}
                                   {item.evidenceExample}
                                 </p>
@@ -533,21 +545,21 @@ export const AuditChecklist: React.FC = () => {
                                   }`}
                                 >
                                   <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                  <span>{isCompliant ? 'Conforme' : 'Marcar Conforme'}</span>
+                                  <span>{isCompliant ? ui.compliantBtn : ui.markCompliant}</span>
                                 </button>
 
                                 <button
                                   type="button"
                                   onClick={() => setItemStatus(item.id, isNa ? 'pending' : 'na')}
                                   aria-pressed={isNa}
-                                  aria-label={`Marcar "${item.title}" como Não Aplicável`}
+                                  aria-label={`${ui.markNaAriaPrefix} ${item.title}`}
                                   className={`px-3 py-2.5 min-h-[44px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                                     isNa
                                       ? 'bg-[#1F2937] text-white'
                                       : 'bg-white text-[#1F2937]/70 border border-[#1F2937]/15 hover:text-[#1F2937]'
                                   }`}
                                 >
-                                  N/A
+                                  {ui.naShort}
                                 </button>
                               </div>
                             </div>
@@ -564,7 +576,7 @@ export const AuditChecklist: React.FC = () => {
 
         {/* TOOL B: Real-time EU MRL Pesticide Lookup (15 Active Ingredients) */}
         <div className="no-print">
-          <PesticideLmrGuide />
+          <PesticideLmrGuide locale={activeLocale} />
         </div>
       </div>
     </section>

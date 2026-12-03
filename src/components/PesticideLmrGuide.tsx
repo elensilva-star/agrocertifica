@@ -7,16 +7,29 @@ import {
   Search,
   ShieldAlert,
 } from 'lucide-react';
-import { PESTICIDE_LMR_LIST, type PesticideStatus } from '../data/coffeeGuideData';
+import type { PesticideStatus } from '../data/coffeeGuideData';
+import { useLocale } from '../i18n/LocaleContext';
+import { GUIDE_CHECKLIST_BY_LOCALE } from '../i18n/guideAndChecklistI18n';
+import type { Locale } from '../i18n/translations';
 import { InfoTooltip } from './InfoTooltip';
 
-export const PesticideLmrGuide: React.FC = () => {
+interface PesticideLmrGuideProps {
+  locale?: Locale;
+}
+
+export const PesticideLmrGuide: React.FC<PesticideLmrGuideProps> = ({ locale }) => {
+  const contextLocale = useLocale();
+  const activeLocale = locale ?? contextLocale;
+  const bundle = GUIDE_CHECKLIST_BY_LOCALE[activeLocale] ?? GUIDE_CHECKLIST_BY_LOCALE.pt;
+  const pesticideList = bundle.pesticides;
+  const ui = bundle.pesticideUi;
+
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | PesticideStatus>('all');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return PESTICIDE_LMR_LIST.filter((item) => {
+    return pesticideList.filter((item) => {
       if (statusFilter !== 'all' && item.fairtradeStatus !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -26,35 +39,43 @@ export const PesticideLmrGuide: React.FC = () => {
         item.fieldGuidance.toLowerCase().includes(q)
       );
     });
-  }, [query, statusFilter]);
+  }, [pesticideList, query, statusFilter]);
 
   const counts = useMemo(() => {
     return {
-      all: PESTICIDE_LMR_LIST.length,
-      permitted: PESTICIDE_LMR_LIST.filter((i) => i.fairtradeStatus === 'permitted').length,
-      restricted: PESTICIDE_LMR_LIST.filter((i) => i.fairtradeStatus === 'restricted').length,
-      prohibited: PESTICIDE_LMR_LIST.filter((i) => i.fairtradeStatus === 'prohibited').length,
+      all: pesticideList.length,
+      permitted: pesticideList.filter((i) => i.fairtradeStatus === 'permitted').length,
+      restricted: pesticideList.filter((i) => i.fairtradeStatus === 'restricted').length,
+      prohibited: pesticideList.filter((i) => i.fairtradeStatus === 'prohibited').length,
     };
-  }, []);
+  }, [pesticideList]);
+
+  const showingText = ui.showingCount
+    .replace('{shown}', String(filtered.length))
+    .replace('{total}', String(pesticideList.length));
 
   return (
     <div id="ferramenta-defensivos" className="scroll-mt-24 mt-14 pt-12 border-t border-[#1F2937]/12">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="max-w-3xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-            Ferramenta B · Alerta LMR União Europeia (Reg. CE 396/2005)
+            {ui.kicker}
           </p>
           <h3 className="mt-1.5 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332]">
-            Buscador Rápido de Defensivos: Alerta <InfoTooltip glossaryKey="lmr" inlineText="LMR" /> &amp; Lista Proibida (<InfoTooltip glossaryKey="pml" inlineText="PML" />)
+            {ui.titleBeforeLmr}{' '}
+            <InfoTooltip glossaryKey="lmr" inlineText={ui.lmrInline} />{' '}
+            {ui.titleBetweenLmrPml}
+            <InfoTooltip glossaryKey="pml" inlineText={ui.pmlInline} />
+            {ui.titleAfterPml}
           </h3>
           <p className="mt-2 text-sm sm:text-base text-[#1F2937]/80 leading-relaxed">
-            Pesquise em tempo real 15 princípios ativos comuns na cafeicultura brasileira e compare os Limites Máximos de Resíduos (mg/kg) entre ANVISA (Brasil) e União Europeia.
+            {ui.subtitle}
           </p>
         </div>
 
         <div className="relative w-full lg:w-80 shrink-0">
           <label htmlFor="pesticide-search" className="sr-only">
-            Buscar princípio ativo ou classe química
+            {ui.searchLabel}
           </label>
           <Search
             className="w-4 h-4 text-[#1F2937]/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -66,7 +87,7 @@ export const PesticideLmrGuide: React.FC = () => {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar ativo (ex.: Glifosato, Epoxiconazol)..."
+            placeholder={ui.searchPlaceholder}
             className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-sm text-[#1F2937] placeholder:text-[#1F2937]/50"
           />
         </div>
@@ -74,13 +95,13 @@ export const PesticideLmrGuide: React.FC = () => {
 
       {/* Filter buttons */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar defensivos por status na UE">
+        <div className="flex flex-wrap gap-2" role="group" aria-label={ui.filterAria}>
           {(
             [
-              { id: 'all', label: `Todos (${counts.all})` },
-              { id: 'permitted', label: `Permitido na UE (${counts.permitted})` },
-              { id: 'restricted', label: `Restrição Severa / LMR Baixo (${counts.restricted})` },
-              { id: 'prohibited', label: `Proibido na UE (${counts.prohibited})` },
+              { id: 'all', label: `${ui.filterAll} (${counts.all})` },
+              { id: 'permitted', label: `${ui.filterPermitted} (${counts.permitted})` },
+              { id: 'restricted', label: `${ui.filterRestricted} (${counts.restricted})` },
+              { id: 'prohibited', label: `${ui.filterProhibited} (${counts.prohibited})` },
             ] as const
           ).map((btn) => (
             <button
@@ -99,7 +120,7 @@ export const PesticideLmrGuide: React.FC = () => {
         </div>
 
         <p data-testid="pesticide-count" className="text-xs font-semibold text-[#1F2937]/70 tabular-nums">
-          Exibindo {filtered.length} de {PESTICIDE_LMR_LIST.length} princípios ativos
+          {showingText}
         </p>
       </div>
 
@@ -109,11 +130,11 @@ export const PesticideLmrGuide: React.FC = () => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#F9F8F6] border-b border-[#1F2937]/12 text-xs font-semibold text-[#6F3E2C] uppercase tracking-wider">
-                <th className="py-3.5 px-4 sm:px-5">Princípio Ativo</th>
-                <th className="py-3.5 px-4 sm:px-5">Alerta União Europeia (Semântico)</th>
-                <th className="py-3.5 px-4 sm:px-5">LMR ANVISA (BR)</th>
-                <th className="py-3.5 px-4 sm:px-5">LMR União Europeia</th>
-                <th className="py-3.5 px-4 sm:px-5">Carência &amp; Orientação de Campo</th>
+                <th className="py-3.5 px-4 sm:px-5">{ui.colActive}</th>
+                <th className="py-3.5 px-4 sm:px-5">{ui.colAlert}</th>
+                <th className="py-3.5 px-4 sm:px-5">{ui.colAnvisa}</th>
+                <th className="py-3.5 px-4 sm:px-5">{ui.colEu}</th>
+                <th className="py-3.5 px-4 sm:px-5">{ui.colGuidance}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1F2937]/10 text-sm" data-testid="pesticide-table-body">
@@ -162,7 +183,7 @@ export const PesticideLmrGuide: React.FC = () => {
                     </td>
                     <td className="py-4 px-4 sm:px-5 text-xs text-[#1F2937]/85 leading-relaxed min-w-[240px]">
                       <p className="font-semibold text-[#6F3E2C] mb-0.5">
-                        Carência: {item.safetyInterval}
+                        {ui.safetyIntervalPrefix} {item.safetyInterval}
                       </p>
                       <p>{item.fieldGuidance}</p>
                     </td>
@@ -175,7 +196,7 @@ export const PesticideLmrGuide: React.FC = () => {
 
         {filtered.length === 0 && (
           <div className="p-8 text-center text-sm text-[#1F2937]/75">
-            Nenhum princípio ativo encontrado para "{query}". Tente outro termo ou limpe os filtros.
+            {ui.emptySearch.replace('{query}', query)}
           </div>
         )}
       </div>
@@ -185,9 +206,10 @@ export const PesticideLmrGuide: React.FC = () => {
         <div className="flex items-start gap-3">
           <Info className="w-5 h-5 text-[#1B4332] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="text-xs sm:text-sm text-[#1F2937]/85 leading-relaxed">
-            <strong className="text-[#1B4332]">Aviso Técnico Educativo:</strong> Esta base de dados tem caráter ilustrativo para orientação rápida em campo. Os Limites Máximos de Resíduos (LMR) na União Europeia passam por revisões periódicas. Antes de prescrever ou aplicar qualquer defensivo em talhões destinados à exportação, consulte sempre seu{' '}
-            <strong>Engenheiro Agrônomo</strong> com receituário válido e verifique as atualizações vigentes no portal oficial{' '}
-            <strong>EU Pesticides Database</strong>.
+            <strong className="text-[#1B4332]">{ui.noticeTitle}</strong>{' '}
+            {ui.noticeBeforeAgronomist} <strong>{ui.agronomistBold}</strong>{' '}
+            {ui.noticeBetweenAgronomistDb} <strong>{ui.euDbBold}</strong>
+            {ui.noticeAfterDb}
           </div>
         </div>
 
@@ -197,7 +219,7 @@ export const PesticideLmrGuide: React.FC = () => {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-lg bg-white border border-[#1B4332]/25 text-xs font-semibold text-[#1B4332] hover:bg-[#1B4332] hover:text-white transition-colors whitespace-nowrap shrink-0"
         >
-          <span>EU Pesticides Database</span>
+          <span>{ui.euDbBtn}</span>
           <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </a>
       </div>

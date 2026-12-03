@@ -1,37 +1,57 @@
-import React, { useState } from 'react';
-import { ArrowLeftRight, Landmark, RefreshCw, WifiOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeftRight, CheckCircle2, Landmark, RefreshCw, WifiOff } from 'lucide-react';
+import { CALC_I18N } from '../i18n/simulatorAndCalcI18n';
+import type { Locale } from '../i18n/translations';
 import type { PtaxRates } from '../utils/bcbPtax';
 import { formatBRL, formatUSD } from '../utils/fairTradeMath';
 import { formatEUR } from '../utils/roiCalculator';
 
 interface BcbPtaxWidgetProps {
+  locale?: Locale;
   rates: PtaxRates;
   loading: boolean;
+  justUpdated?: boolean;
+  resetSignal?: number;
   onRefreshPtax: () => void;
   onManualRateChange: (currency: 'usd' | 'eur', value: number) => void;
 }
 
 export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
+  locale = 'pt',
   rates,
   loading,
+  justUpdated = false,
+  resetSignal = 0,
   onRefreshPtax,
   onManualRateChange,
 }) => {
   const [brlAmount, setBrlAmount] = useState<number>(1580);
+  const t = CALC_I18N[locale].ptax;
 
-  const usdAmount = brlAmount / rates.usdSellBrl;
-  const eurAmount = brlAmount / rates.eurSellBrl;
+  useEffect(() => {
+    if (resetSignal > 0) {
+      setBrlAmount(0);
+    }
+  }, [resetSignal]);
+
+  const safeUsdRate = rates.usdSellBrl > 0 ? rates.usdSellBrl : 5.7;
+  const safeEurRate = rates.eurSellBrl > 0 ? rates.eurSellBrl : 6.15;
+
+  const usdAmount = brlAmount / safeUsdRate;
+  const eurAmount = brlAmount / safeEurRate;
 
   const handleBrlChange = (val: number) => {
-    setBrlAmount(Math.max(0, val));
+    setBrlAmount(Math.max(0, Number.isFinite(val) ? val : 0));
   };
 
   const handleUsdChange = (val: number) => {
-    setBrlAmount(Math.max(0, val) * rates.usdSellBrl);
+    const clean = Math.max(0, Number.isFinite(val) ? val : 0);
+    setBrlAmount(clean * safeUsdRate);
   };
 
   const handleEurChange = (val: number) => {
-    setBrlAmount(Math.max(0, val) * rates.eurSellBrl);
+    const clean = Math.max(0, Number.isFinite(val) ? val : 0);
+    setBrlAmount(clean * safeEurRate);
   };
 
   return (
@@ -39,54 +59,78 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
       data-testid="bcb-ptax-widget"
       className="bg-white rounded-xl border border-[#1F2937]/12 p-5 sm:p-6 space-y-5"
     >
-      {/* Top Status & Source Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#1F2937]/10">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-bold text-[#1B4332]">
-              <Landmark className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
-              <span>Fonte: Banco Central do Brasil (PTAX)</span>
-            </span>
-            <span aria-hidden="true" className="text-[#1F2937]/30">
-              ·
-            </span>
+      {/* Top Status & Source Header (single compact icon-only refresh button) */}
+      <div className="pb-4 border-b border-[#1F2937]/10">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-bold text-[#1B4332]">
+            <Landmark className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
+            <span>{t.sourceBadge}</span>
+          </span>
+          <span aria-hidden="true" className="text-[#1F2937]/30">
+            ·
+          </span>
+
+          <div className="inline-flex flex-wrap items-center gap-1.5">
             {rates.source === 'bcb_live' ? (
-              <span className="text-[#15803D] font-semibold">
-                PTAX Oficial ({rates.quotedAt})
+              <span
+                data-testid="ptax-timestamp-badge"
+                className="inline-flex items-center px-2.5 py-1 rounded-md bg-[#15803D]/10 text-[#15803D] font-semibold tabular-nums"
+              >
+                {t.officialPrefix} ({rates.quotedAt}) · {t.checkedLabel} {rates.checkedAt}
               </span>
             ) : rates.source === 'offline_fallback' ? (
               <span
-                data-testid="ptax-offline-notice"
-                className="inline-flex items-center gap-1 text-[#B45309] font-semibold"
+                data-testid="ptax-timestamp-badge"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#B45309]/10 text-[#B45309] font-semibold tabular-nums"
               >
                 <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Cotação de referência offline (fim de semana/sem rede)</span>
+                <span>
+                  {t.offlineBadge} {rates.checkedAt}
+                </span>
               </span>
             ) : (
-              <span className="text-[#6F3E2C] font-semibold">
-                Taxa projetada editada manualmente
+              <span
+                data-testid="ptax-timestamp-badge"
+                className="inline-flex items-center px-2.5 py-1 rounded-md bg-[#6F3E2C]/10 text-[#6F3E2C] font-semibold tabular-nums"
+              >
+                {t.manualBadge} {rates.checkedAt}
+              </span>
+            )}
+
+            <button
+              type="button"
+              data-testid="ptax-inline-refresh-btn"
+              onClick={onRefreshPtax}
+              disabled={loading}
+              aria-label={t.refreshTooltip}
+              title={t.refreshTooltip}
+              className="no-print inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#1B4332]/20 bg-[#F9F8F6] hover:bg-[#1B4332] hover:text-white text-[#1B4332] transition-colors shrink-0 cursor-pointer disabled:opacity-70"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 transition-transform duration-300 ${
+                  loading ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {justUpdated && !loading && (
+              <span
+                role="status"
+                aria-live="polite"
+                data-testid="ptax-updated-feedback"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#15803D]/10 text-[#15803D] text-[11px] font-semibold"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t.updatedToast}</span>
               </span>
             )}
           </div>
-
-          <h3 className="mt-1.5 font-serif text-lg sm:text-xl font-bold text-[#1B4332]">
-            Câmbio Oficial — Banco Central do Brasil (BRL ↔ USD ↔ EUR)
-          </h3>
         </div>
 
-        <button
-          type="button"
-          data-testid="ptax-refresh-btn"
-          onClick={onRefreshPtax}
-          disabled={loading}
-          className="inline-flex items-center gap-2 self-start lg:self-auto px-4 py-2.5 min-h-[44px] rounded-lg border border-[#1B4332]/25 bg-[#F9F8F6] hover:bg-[#1B4332] hover:text-white text-xs font-semibold text-[#1B4332] transition-colors shrink-0 cursor-pointer disabled:opacity-60"
-        >
-          <RefreshCw
-            className={`w-4 h-4 shrink-0 ${loading ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span>{loading ? 'Consultando BCB...' : 'Sincronizar PTAX BCB'}</span>
-        </button>
+        <h3 className="mt-1.5 font-serif text-lg sm:text-xl font-bold text-[#1B4332]">
+          {t.title}
+        </h3>
       </div>
 
       {/* Editable Projected Rates + Quick Bidirectional Converter */}
@@ -95,7 +139,7 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
         <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="p-4 rounded-lg bg-[#F9F8F6] border border-[#1F2937]/10">
             <label htmlFor="ptax-usd" className="block text-xs font-semibold text-[#6F3E2C]">
-              Dólar PTAX / Projetado (R$/US$)
+              {t.usdLabel}
             </label>
             <input
               id="ptax-usd"
@@ -105,15 +149,17 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
               max={20}
               step={0.01}
               value={Number(rates.usdSellBrl.toFixed(4))}
-              onChange={(e) => onManualRateChange('usd', Math.max(0.1, Number(e.target.value) || 5.7))}
+              onChange={(e) =>
+                onManualRateChange('usd', Math.max(0.1, Number(e.target.value) || 5.7))
+              }
               className="mt-1.5 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-base font-bold text-[#1B4332] tabular-nums"
             />
-            <p className="mt-1 text-[11px] text-[#1F2937]/70">Editável para cenário futuro</p>
+            <p className="mt-1 text-[11px] text-[#1F2937]/70">{t.usdHint}</p>
           </div>
 
           <div className="p-4 rounded-lg bg-[#F9F8F6] border border-[#1F2937]/10">
             <label htmlFor="ptax-eur" className="block text-xs font-semibold text-[#6F3E2C]">
-              Euro PTAX / Projetado (R$/€)
+              {t.eurLabel}
             </label>
             <input
               id="ptax-eur"
@@ -123,10 +169,12 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
               max={20}
               step={0.01}
               value={Number(rates.eurSellBrl.toFixed(4))}
-              onChange={(e) => onManualRateChange('eur', Math.max(0.1, Number(e.target.value) || 6.15))}
+              onChange={(e) =>
+                onManualRateChange('eur', Math.max(0.1, Number(e.target.value) || 6.15))
+              }
               className="mt-1.5 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-base font-bold text-[#1B4332] tabular-nums"
             />
-            <p className="mt-1 text-[11px] text-[#1F2937]/70">Referência importadores UE</p>
+            <p className="mt-1 text-[11px] text-[#1F2937]/70">{t.eurHint}</p>
           </div>
         </div>
 
@@ -135,13 +183,13 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <p className="text-xs font-bold text-[#1B4332] flex items-center gap-1.5">
               <ArrowLeftRight className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
-              <span>Conversor Rápido Bidirecional (Digite em qualquer moeda)</span>
+              <span>{t.converterTitle}</span>
             </p>
             <div className="flex items-center gap-1.5">
               {[
-                { label: 'R$ 1.580', fn: () => handleBrlChange(1580) },
-                { label: 'US$ 1.000', fn: () => handleUsdChange(1000) },
-                { label: '€ 1.000', fn: () => handleEurChange(1000) },
+                { label: formatBRL(1580, 0, locale), fn: () => handleBrlChange(1580) },
+                { label: formatUSD(1000, 0, locale), fn: () => handleUsdChange(1000) },
+                { label: formatEUR(1000, 0, locale), fn: () => handleEurChange(1000) },
               ].map((preset) => (
                 <button
                   key={preset.label}
@@ -158,7 +206,7 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="conv-brl" className="block text-[11px] font-semibold text-[#1F2937]/75">
-                Real Brasileiro (BRL)
+                {t.brlLabel}
               </label>
               <input
                 id="conv-brl"
@@ -166,16 +214,21 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
                 type="number"
                 min={0}
                 step={10}
-                value={Number(brlAmount.toFixed(2))}
-                onChange={(e) => handleBrlChange(Number(e.target.value) || 0)}
+                placeholder="0"
+                value={brlAmount === 0 ? '' : Number(brlAmount.toFixed(2))}
+                onChange={(e) =>
+                  handleBrlChange(e.target.value === '' ? 0 : Number(e.target.value) || 0)
+                }
                 className="mt-1 w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
               />
-              <p className="mt-1 text-[11px] text-[#1F2937]/65 tabular-nums">{formatBRL(brlAmount)}</p>
+              <p className="mt-1 text-[11px] text-[#1F2937]/65 tabular-nums">
+                {formatBRL(brlAmount, 2, locale)}
+              </p>
             </div>
 
             <div>
               <label htmlFor="conv-usd" className="block text-[11px] font-semibold text-[#1F2937]/75">
-                Dólar Americano (USD)
+                {t.usdCurrencyLabel}
               </label>
               <input
                 id="conv-usd"
@@ -183,16 +236,21 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
                 type="number"
                 min={0}
                 step={10}
-                value={Number(usdAmount.toFixed(2))}
-                onChange={(e) => handleUsdChange(Number(e.target.value) || 0)}
+                placeholder="0"
+                value={usdAmount === 0 ? '' : Number(usdAmount.toFixed(2))}
+                onChange={(e) =>
+                  handleUsdChange(e.target.value === '' ? 0 : Number(e.target.value) || 0)
+                }
                 className="mt-1 w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
               />
-              <p className="mt-1 text-[11px] text-[#1F2937]/65 tabular-nums">{formatUSD(usdAmount)}</p>
+              <p className="mt-1 text-[11px] text-[#1F2937]/65 tabular-nums">
+                {formatUSD(usdAmount, 2, locale)}
+              </p>
             </div>
 
             <div>
               <label htmlFor="conv-eur" className="block text-[11px] font-semibold text-[#1F2937]/75">
-                Euro (EUR)
+                {t.eurCurrencyLabel}
               </label>
               <input
                 id="conv-eur"
@@ -200,11 +258,16 @@ export const BcbPtaxWidget: React.FC<BcbPtaxWidgetProps> = ({
                 type="number"
                 min={0}
                 step={10}
-                value={Number(eurAmount.toFixed(2))}
-                onChange={(e) => handleEurChange(Number(e.target.value) || 0)}
+                placeholder="0"
+                value={eurAmount === 0 ? '' : Number(eurAmount.toFixed(2))}
+                onChange={(e) =>
+                  handleEurChange(e.target.value === '' ? 0 : Number(e.target.value) || 0)
+                }
                 className="mt-1 w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
               />
-              <p className="mt-1 text-[11px] text-[#1F2937]/65 tabular-nums">{formatEUR(eurAmount)}</p>
+              <p className="mt-1 text-[11px] text-[#1F2937]/65 tabular-nums">
+                {formatEUR(eurAmount, 2, locale)}
+              </p>
             </div>
           </div>
         </div>

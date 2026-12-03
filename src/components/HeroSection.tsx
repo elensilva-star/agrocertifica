@@ -59,7 +59,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="lg:col-span-5 flex">
             <EditorialImage
               src="/src/assets/images/hero_coffee_harvest_1796233651929.jpg"
-              alt="Lavoura de café Arábica em altitude no Brasil sob luz solar"
+              alt={t.imageAlt}
               caption={t.imageCaption}
               aspectClass="aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[340px]"
               className="w-full"

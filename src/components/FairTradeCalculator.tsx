@@ -1,20 +1,24 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Calculator,
   CheckCircle2,
   Clock,
   Download,
   Info,
   MessageSquareText,
   Printer,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
+import { CALC_I18N } from '../i18n/simulatorAndCalcI18n';
+import { TRANSLATIONS, type Locale } from '../i18n/translations';
 import type { RoiContextSnapshot } from '../utils/consultationContext';
 import {
+  createOfflineFallbackPtax,
   fetchLatestBcbPtaxRates,
-  OFFLINE_FALLBACK_PTAX,
   type PtaxRates,
 } from '../utils/bcbPtax';
 import { formatBRL, formatNumberPtBR, formatUSD } from '../utils/fairTradeMath';
@@ -36,36 +40,62 @@ import { InfoTooltip } from './InfoTooltip';
 const SCENARIO_ORDER: RoiScenarioId[] = ['4c', 'rainforest', 'fairtrade', 'organic'];
 
 interface FairTradeCalculatorProps {
-  onRoiSnapshotChange?: (snapshot: RoiContextSnapshot) => void;
+  locale?: Locale;
+  onRoiSnapshotChange?: (snapshot: RoiContextSnapshot | undefined) => void;
   onOpenConsultation?: () => void;
 }
 
 export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
+  locale = 'pt',
   onRoiSnapshotChange,
   onOpenConsultation,
 }) => {
+  const t = CALC_I18N[locale];
+
   // 1. BCB PTAX state
-  const [ptaxRates, setPtaxRates] = useState<PtaxRates>(OFFLINE_FALLBACK_PTAX);
+  const [ptaxRates, setPtaxRates] = useState<PtaxRates>(() =>
+    createOfflineFallbackPtax(new Date(), locale),
+  );
   const [ptaxLoading, setPtaxLoading] = useState<boolean>(true);
+  const [ptaxJustUpdated, setPtaxJustUpdated] = useState<boolean>(false);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadPtax = async () => {
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    setPtaxJustUpdated(false);
     setPtaxLoading(true);
-    const latest = await fetchLatestBcbPtaxRates();
+    const [latest] = await Promise.all([
+      fetchLatestBcbPtaxRates(4500, fetch, new Date(), locale),
+      new Promise((resolve) => setTimeout(resolve, 450)),
+    ]);
     setPtaxRates(latest);
     setPtaxLoading(false);
+    setPtaxJustUpdated(true);
+    noticeTimerRef.current = setTimeout(() => {
+      setPtaxJustUpdated(false);
+      noticeTimerRef.current = null;
+    }, 4500);
   };
 
   useEffect(() => {
     let active = true;
-    fetchLatestBcbPtaxRates().then((latest) => {
+    fetchLatestBcbPtaxRates(4500, fetch, new Date(), locale).then((latest) => {
       if (!active) return;
-      setPtaxRates(latest);
+      setPtaxRates((prev) =>
+        prev.source === 'manual_override' ? prev : latest,
+      );
       setPtaxLoading(false);
     });
     return () => {
       active = false;
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
     };
-  }, []);
+  }, [locale]);
 
   const handleManualRateChange = (currency: 'usd' | 'eur', value: number) => {
     setPtaxRates((prev) => ({
@@ -82,14 +112,15 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
   const [baseBagPriceBrl, setBaseBagPriceBrl] = useState<number>(
     COFFEE_TYPES_META.arabica.defaultPriceBrl,
   );
+  const [resetSignal, setResetSignal] = useState<number>(0);
 
-  // 3. 4 Quick inputs
-  const [areaHa, setAreaHa] = useState<number>(18);
-  const [productivityBagsPerHa, setProductivityBagsPerHa] = useState<number>(
-    COFFEE_TYPES_META.arabica.defaultYieldBagsPerHa,
-  );
+  // 3. 4 Quick inputs (Area and Productivity start empty so user drives simulation)
+  const [areaHa, setAreaHa] = useState<number>(0);
+  const [productivityBagsPerHa, setProductivityBagsPerHa] = useState<number>(0);
   const [hasCooperative, setHasCooperative] = useState<boolean>(true);
   const [scenario, setScenario] = useState<RoiScenarioId>('rainforest');
+  const [calcValidationNotice, setCalcValidationNotice] = useState<boolean>(false);
+  const [wasResetNotice, setWasResetNotice] = useState<boolean>(false);
 
   // 4. Advanced editable technical & sensitivity fields
   const [farmingCostPerHaBrl, setFarmingCostPerHaBrl] = useState<number>(
@@ -108,7 +139,6 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
     ROI_SCENARIO_PRESETS.rainforest.defaultPremiumPct,
   );
 
-  // Sync technical defaults cleanly whenever user changes coffee type, scenario, or coop in Quick mode (or picks a new scenario)
   const syncAdvancedFromDefaults = (
     nextCoffeeType: CoffeeTypeId,
     nextArea: number,
@@ -132,7 +162,6 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
     setCoffeeType(nextType);
     const meta = COFFEE_TYPES_META[nextType];
     setBaseBagPriceBrl(meta.defaultPriceBrl);
-    setProductivityBagsPerHa(meta.defaultYieldBagsPerHa);
     setFarmingCostPerHaBrl(meta.defaultCostPerHaBrl);
   };
 
@@ -153,6 +182,8 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
     }
   };
 
+  const [assumptionsRestored, setAssumptionsRestored] = useState<boolean>(false);
+
   const handleModeSwitch = (nextMode: CalculatorMode) => {
     if (nextMode === 'advanced' && mode === 'quick') {
       syncAdvancedFromDefaults(coffeeType, areaHa, hasCooperative, scenario);
@@ -160,25 +191,65 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
     setMode(nextMode);
   };
 
+  const handleRestoreTechnicalAssumptions = () => {
+    const safeArea = areaHa > 0 ? areaHa : 10;
+    const defaults = getTechnicalDefaultsForQuickMode(
+      coffeeType,
+      safeArea,
+      hasCooperative,
+      scenario,
+    );
+    setFarmingCostPerHaBrl(defaults.farmingCostPerHaBrl);
+    setInitialCapexBrl(defaults.initialCapexBrl);
+    setAnnualAuditOpexBrl(defaults.annualAuditOpexBrl);
+    setAnnualLabIsoBrl(defaults.annualLabIsoBrl);
+    setPremiumPercent(defaults.premiumPercent);
+    setAssumptionsRestored(true);
+    setTimeout(() => setAssumptionsRestored(false), 2500);
+  };
+
+  const handleResetSimulation = () => {
+    setAreaHa(0);
+    setProductivityBagsPerHa(0);
+    setBaseBagPriceBrl(COFFEE_TYPES_META[coffeeType].defaultPriceBrl);
+    syncAdvancedFromDefaults(coffeeType, 0, hasCooperative, scenario);
+    setCalcValidationNotice(false);
+    setWasResetNotice(true);
+    setResetSignal((n) => n + 1);
+  };
+
+  const handleCalculateViability = () => {
+    if (areaHa <= 0 || productivityBagsPerHa <= 0 || baseBagPriceBrl <= 0) {
+      setCalcValidationNotice(true);
+      return;
+    }
+    setCalcValidationNotice(false);
+    setWasResetNotice(false);
+    document.getElementById('roi-results-area')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   // 5. Run simulation
   const sim = useMemo(
     () =>
-      calculateRoiAndCashflow({
-        mode,
-        coffeeType,
-        baseBagPriceBrl,
-        areaHa,
-        productivityBagsPerHa,
-        hasCooperative,
-        scenario,
-        farmingCostPerHaBrl,
-        initialCapexBrl,
-        annualAuditOpexBrl,
-        annualLabIsoBrl,
-        premiumPercent,
-        usdBrl: ptaxRates.usdSellBrl,
-        eurBrl: ptaxRates.eurSellBrl,
-      }),
+      calculateRoiAndCashflow(
+        {
+          mode,
+          coffeeType,
+          baseBagPriceBrl,
+          areaHa,
+          productivityBagsPerHa,
+          hasCooperative,
+          scenario,
+          farmingCostPerHaBrl,
+          initialCapexBrl,
+          annualAuditOpexBrl,
+          annualLabIsoBrl,
+          premiumPercent,
+          usdBrl: ptaxRates.usdSellBrl,
+          eurBrl: ptaxRates.eurSellBrl,
+        },
+        locale,
+      ),
     [
       mode,
       coffeeType,
@@ -194,19 +265,24 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
       premiumPercent,
       ptaxRates.usdSellBrl,
       ptaxRates.eurSellBrl,
+      locale,
     ],
   );
 
-  const selectedPreset = ROI_SCENARIO_PRESETS[scenario];
+  const selectedScenarioMeta = t.scenarios[scenario];
 
   useEffect(() => {
     if (!onRoiSnapshotChange) return;
+    if (sim.isZeroed) {
+      onRoiSnapshotChange(undefined);
+      return;
+    }
     onRoiSnapshotChange({
-      coffeeTypeLabel: COFFEE_TYPES_META[coffeeType].label,
+      coffeeTypeLabel: t.coffeeTypes[coffeeType],
       areaHa,
       productivityBagsPerHa,
       hasCooperative,
-      scenarioLabel: selectedPreset.label,
+      scenarioLabel: selectedScenarioMeta.label,
       baseBagPriceBrl,
       effectivePremiumPercent: sim.effectivePremiumPercent,
       paybackLabel: sim.paybackLabel,
@@ -219,70 +295,74 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
     hasCooperative,
     onRoiSnapshotChange,
     productivityBagsPerHa,
-    selectedPreset.label,
+    selectedScenarioMeta.label,
     sim.effectivePremiumPercent,
     sim.fiveYearIncrementalGainBrl,
+    sim.isZeroed,
     sim.paybackLabel,
+    t.coffeeTypes,
   ]);
-  const usdFx = ptaxRates.usdSellBrl || 5.7;
-  const eurFx = ptaxRates.eurSellBrl || 6.15;
+
+  const usdFx = ptaxRates.usdSellBrl > 0 ? ptaxRates.usdSellBrl : 5.7;
+  const eurFx = ptaxRates.eurSellBrl > 0 ? ptaxRates.eurSellBrl : 6.15;
 
   const formatMultiCurrency = (brlValue: number, decimals = 0) => {
-    const usd = brlValue / usdFx;
-    const eur = brlValue / eurFx;
+    const safe = Number.isFinite(brlValue) ? brlValue : 0;
+    const usd = safe / usdFx;
+    const eur = safe / eurFx;
     return {
-      brl: formatBRL(brlValue, decimals),
-      usd: formatUSD(usd, decimals),
-      eur: formatEUR(eur, decimals),
+      brl: formatBRL(safe, decimals, locale),
+      usd: formatUSD(usd, decimals, locale),
+      eur: formatEUR(eur, decimals, locale),
     };
   };
 
   const handleExportCsv = () => {
     const lines = [
-      ['AgroCertifica - Estudo de Viabilidade Economica (ROI)'],
-      ['Cenario', selectedPreset.label],
-      ['Especie', COFFEE_TYPES_META[coffeeType].label],
-      ['Area (ha)', String(areaHa)],
-      ['Produtividade (sacas/ha)', String(productivityBagsPerHa)],
-      ['Vinculo Cooperativa', hasCooperative ? 'Sim' : 'Nao'],
-      ['Cambio USD/BRL', ptaxRates.usdSellBrl.toFixed(4)],
-      ['Cambio EUR/BRL', ptaxRates.eurSellBrl.toFixed(4)],
-      ['Premio Aplicado (%)', String(sim.effectivePremiumPercent)],
-      ['Payback Estimado', sim.paybackLabel],
+      [t.csv.title],
+      [t.csv.scenario, selectedScenarioMeta.label],
+      [t.csv.species, t.coffeeTypes[coffeeType]],
+      [t.csv.area, String(areaHa)],
+      [t.csv.yield, String(productivityBagsPerHa)],
+      [t.csv.coop, hasCooperative ? t.csv.yes : t.csv.no],
+      [t.csv.usdFx, usdFx.toFixed(4)],
+      [t.csv.eurFx, eurFx.toFixed(4)],
+      [t.csv.premiumPct, String(sim.effectivePremiumPercent)],
+      [t.csv.payback, sim.paybackLabel],
       [],
-      ['DRE Comparativa Anual (BRL)', 'Convencional', selectedPreset.shortLabel],
+      [t.csv.dreHeader, t.csv.conventional, selectedScenarioMeta.shortLabel],
       [
-        'Receita Bruta (R$)',
+        t.csv.grossRev,
         sim.conventionalDre.grossRevenueBrl.toFixed(2),
         sim.certifiedMatureDre.grossRevenueBrl.toFixed(2),
       ],
       [
-        'Custos Totais Operacionais (R$)',
+        t.csv.opCosts,
         sim.conventionalDre.totalCostsBrl.toFixed(2),
         sim.certifiedMatureDre.totalCostsBrl.toFixed(2),
       ],
       [
-        'Lucro Liquido Anual (R$)',
+        t.csv.netProfit,
         sim.conventionalDre.netProfitBrl.toFixed(2),
         sim.certifiedMatureDre.netProfitBrl.toFixed(2),
       ],
       [
-        'Lucro por Hectare (R$/ha)',
+        t.csv.profitHa,
         sim.conventionalDre.profitPerHaBrl.toFixed(2),
         sim.certifiedMatureDre.profitPerHaBrl.toFixed(2),
       ],
       [
-        'Margem Liquida por Saca (R$/saca)',
+        t.csv.marginBag,
         sim.conventionalDre.netMarginPerBagBrl.toFixed(2),
         sim.certifiedMatureDre.netMarginPerBagBrl.toFixed(2),
       ],
       [],
       [
-        'Ano',
-        'Fase',
-        'Acumulado Convencional (R$)',
-        `Acumulado ${selectedPreset.shortLabel} (R$)`,
-        'Ganho Liquido Acumulado (R$)',
+        t.csv.year,
+        t.csv.phase,
+        t.csv.cumConv,
+        `${t.csv.cumCertPrefix} ${selectedScenarioMeta.shortLabel} (R$)`,
+        t.csv.netGainCum,
       ],
       ...sim.yearlyCashflow.map((y) => [
         y.yearLabel,
@@ -307,39 +387,39 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
 
   const dreRows = [
     {
-      label: 'Preço Realizado por Saca (60 kg)',
+      label: t.dre.rows.bagPrice,
       conv: sim.conventionalDre.pricePerBagBrl,
       cert: sim.certifiedMatureDre.pricePerBagBrl,
       decimals: 2,
     },
     {
-      label: 'Receita Bruta Anual',
+      label: t.dre.rows.grossRevenue,
       conv: sim.conventionalDre.grossRevenueBrl,
       cert: sim.certifiedMatureDre.grossRevenueBrl,
       decimals: 0,
     },
     {
-      label: 'Custos Operacionais (Custeio + Auditoria + Lab ISO 17025)',
+      label: t.dre.rows.opexCosts,
       conv: sim.conventionalDre.totalCostsBrl,
       cert: sim.certifiedMatureDre.totalCostsBrl,
       decimals: 0,
       isCost: true,
     },
     {
-      label: 'Lucro Líquido Anual Total',
+      label: t.dre.rows.netProfit,
       conv: sim.conventionalDre.netProfitBrl,
       cert: sim.certifiedMatureDre.netProfitBrl,
       decimals: 0,
       highlight: true,
     },
     {
-      label: 'Lucro Líquido por Hectare',
+      label: t.dre.rows.profitPerHa,
       conv: sim.conventionalDre.profitPerHaBrl,
       cert: sim.certifiedMatureDre.profitPerHaBrl,
       decimals: 0,
     },
     {
-      label: 'Margem Líquida por Saca (60 kg)',
+      label: t.dre.rows.marginPerBag,
       conv: sim.conventionalDre.netMarginPerBagBrl,
       cert: sim.certifiedMatureDre.netMarginPerBagBrl,
       decimals: 2,
@@ -354,24 +434,37 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
     sim.certifiedMatureDre.pricePerBagBrl - sim.conventionalDre.pricePerBagBrl;
 
   return (
-    <section id="calculadora-roi" className="scroll-mt-20 py-10 sm:py-14 border-b border-[#1F2937]/10">
+    <section
+      id="calculadora-roi"
+      className="scroll-mt-20 py-10 sm:py-14 border-b border-[#1F2937]/10"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        {/* Page Header + Print Export */}
+        {/* Page Header + Reset & Print Export */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-              Viabilidade Econômica · Câmbio BCB PTAX &amp; Formação de Preço{' '}
-              <InfoTooltip glossaryKey="fob" inlineText="FOB" />
+              {t.headerKickerBefore}{' '}
+              <InfoTooltip glossaryKey="fob" inlineText={t.headerFobInline} />
             </p>
             <h2 className="mt-1.5 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332] text-balance">
-              Calculadora Financeira (ROI) — Convencional vs. Certificado &amp; Orgânico
+              {t.headerTitle}
             </h2>
             <p className="mt-2.5 text-sm sm:text-base text-[#1F2937]/80 leading-relaxed">
-              Integre a taxa de câmbio oficial PTAX do Banco Central, converta cotações da Bolsa de NY (¢/lb) e compare a DRE anual, o Payback e o fluxo de caixa em 5 safras.
+              {t.headerSubtitle}
             </p>
           </div>
 
           <div className="no-print flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              data-testid="roi-reset-btn"
+              onClick={handleResetSimulation}
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg border border-[#1F2937]/20 bg-white hover:bg-[#F9F8F6] text-[#1F2937] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t.resetSimulationBtn}</span>
+            </button>
+
             <button
               type="button"
               data-testid="roi-export-csv-btn"
@@ -379,7 +472,7 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg border border-[#1B4332]/25 bg-white hover:bg-[#F9F8F6] text-[#1B4332] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Exportar CSV</span>
+              <span>{t.exportCsvBtn}</span>
             </button>
 
             <button
@@ -389,21 +482,38 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Exportar Estudo de Viabilidade (Imprimir / PDF)</span>
+              <span>{t.printPdfBtn}</span>
             </button>
           </div>
         </div>
 
+        {/* Reset Confirmation Notice (after explicit Reset) */}
+        {wasResetNotice && sim.isZeroed && (
+          <div
+            role="status"
+            data-testid="roi-empty-notice"
+            className="rounded-xl border border-[#B45309]/35 bg-[#B45309]/10 px-4 py-3.5 flex items-center gap-3 text-xs sm:text-sm font-semibold text-[#B45309]"
+          >
+            <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t.resetEmptyNotice}</span>
+          </div>
+        )}
+
         {/* 1. BCB PTAX Official Currency Widget */}
         <BcbPtaxWidget
+          locale={locale}
           rates={ptaxRates}
           loading={ptaxLoading}
+          justUpdated={ptaxJustUpdated}
+          resetSignal={resetSignal}
           onRefreshPtax={loadPtax}
           onManualRateChange={handleManualRateChange}
         />
 
         {/* 2. Coffee Reference Price Panel (CEPEA / CONAB / NY) */}
         <CoffeePricePanel
+          locale={locale}
+          resetSignal={resetSignal}
           coffeeType={coffeeType}
           onChangeCoffeeType={handleCoffeeTypeChange}
           baseBagPriceBrl={baseBagPriceBrl}
@@ -418,16 +528,16 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#1F2937]/10">
             <div>
               <h3 className="font-serif text-lg sm:text-xl font-bold text-[#1B4332]">
-                Parâmetros da Propriedade e Cenário de Certificação
+                {t.workspace.title}
               </h3>
               <p className="mt-0.5 text-xs sm:text-sm text-[#1F2937]/75">
-                Alterne entre preenchimento guiado para pequenos produtores ou engenharia financeira completa.
+                {t.workspace.subtitle}
               </p>
             </div>
 
             <div
               role="group"
-              aria-label="Modo de preenchimento da calculadora"
+              aria-label={t.workspace.modeAria}
               className="no-print grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-xl bg-[#F9F8F6] border border-[#1F2937]/12 shrink-0"
             >
               <button
@@ -442,7 +552,7 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                 }`}
               >
                 <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Modo Rápido (Pequeno Produtor)</span>
+                <span>{t.workspace.modeQuick}</span>
               </button>
 
               <button
@@ -457,7 +567,7 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                 }`}
               >
                 <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Modo Avançado (Médios, Grandes e Cooperativas)</span>
+                <span>{t.workspace.modeAdvanced}</span>
               </button>
             </div>
           </div>
@@ -466,52 +576,64 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label htmlFor="roi-area-ha" className="block text-xs font-semibold text-[#1F2937]">
-                1. Área Produtiva de Café (ha)
+                {t.workspace.areaLabel}
               </label>
               <input
                 id="roi-area-ha"
                 data-testid="roi-area-input"
                 type="number"
-                min={0.5}
+                min={0}
                 max={10000}
                 step={0.5}
-                value={areaHa}
-                onChange={(e) => setAreaHa(Math.max(0.5, Number(e.target.value) || 0.5))}
+                placeholder={t.workspace.areaPlaceholder}
+                value={areaHa === 0 ? '' : areaHa}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setAreaHa(raw === '' ? 0 : Math.max(0, Number(raw) || 0));
+                  setCalcValidationNotice(false);
+                  setWasResetNotice(false);
+                }}
                 className="mt-1.5 w-full min-h-[44px] px-3.5 py-2 rounded-lg border border-[#1F2937]/20 bg-[#F9F8F6] text-base font-bold text-[#1B4332] tabular-nums"
               />
               <p className="mt-1 text-[11px] text-[#1F2937]/70 tabular-nums">
-                Volume total: {formatNumberPtBR(sim.conventionalDre.totalBags, 0)} sacas/ano
+                {t.workspace.totalVolumePrefix}{' '}
+                {formatNumberPtBR(sim.conventionalDre.totalBags, 0, locale)}{' '}
+                {t.workspace.bagsPerYearSuffix}
               </p>
             </div>
 
             <div>
               <label htmlFor="roi-yield" className="block text-xs font-semibold text-[#1F2937]">
-                2. Produtividade Média (sacas/ha)
+                {t.workspace.yieldLabel}
               </label>
               <input
                 id="roi-yield"
                 data-testid="roi-yield-input"
                 type="number"
-                min={1}
+                min={0}
                 max={150}
                 step={1}
-                value={productivityBagsPerHa}
-                onChange={(e) =>
-                  setProductivityBagsPerHa(Math.max(1, Number(e.target.value) || 1))
-                }
+                placeholder={t.workspace.yieldPlaceholder}
+                value={productivityBagsPerHa === 0 ? '' : productivityBagsPerHa}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setProductivityBagsPerHa(raw === '' ? 0 : Math.max(0, Number(raw) || 0));
+                  setCalcValidationNotice(false);
+                  setWasResetNotice(false);
+                }}
                 className="mt-1.5 w-full min-h-[44px] px-3.5 py-2 rounded-lg border border-[#1F2937]/20 bg-[#F9F8F6] text-base font-bold text-[#1B4332] tabular-nums"
               />
-              <p className="mt-1 text-[11px] text-[#1F2937]/70">Sacas beneficiadas de 60 kg</p>
+              <p className="mt-1 text-[11px] text-[#1F2937]/70">{t.workspace.yieldHint}</p>
             </div>
 
             <div>
               <span className="block text-xs font-semibold text-[#1F2937]">
-                3. Vínculo com Cooperativa?
+                {t.workspace.coopLabel}
               </span>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
                 {[
-                  { val: true, label: 'Sim' },
-                  { val: false, label: 'Não' },
+                  { val: true, label: t.workspace.yes },
+                  { val: false, label: t.workspace.no },
                 ].map((opt) => (
                   <button
                     key={opt.label}
@@ -529,18 +651,16 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                   </button>
                 ))}
               </div>
-              <p className="mt-1 text-[11px] text-[#1F2937]/70">
-                Rateio de auditoria em grupo
-              </p>
+              <p className="mt-1 text-[11px] text-[#1F2937]/70">{t.workspace.coopHint}</p>
             </div>
 
             <div>
               <span className="block text-xs font-semibold text-[#1F2937]">
-                4. Cenário Alvo de Certificação
+                {t.workspace.scenarioLabel}
               </span>
               <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                 {SCENARIO_ORDER.map((id) => {
-                  const preset = ROI_SCENARIO_PRESETS[id];
+                  const scMeta = t.scenarios[id];
                   const active = scenario === id;
                   return (
                     <button
@@ -555,7 +675,7 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                           : 'bg-[#F9F8F6] text-[#1F2937] border-[#1F2937]/15 hover:border-[#6F3E2C]/45'
                       }`}
                     >
-                      {preset.shortLabel}
+                      {scMeta.shortLabel}
                     </button>
                   );
                 })}
@@ -571,12 +691,8 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
             >
               <AlertTriangle className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" aria-hidden="true" />
               <div className="text-xs sm:text-sm text-[#1F2937]/90 leading-relaxed">
-                <p className="font-bold text-[#B45309]">
-                  Elegibilidade Fairtrade International (SPO)
-                </p>
-                <p className="mt-0.5">
-                  No café, o selo Fairtrade é restrito a Organizações de Pequenos Produtores (cooperativas/associações). A simulação projeta os ganhos de referência caso sua produção seja comercializada via cooperativa parceira.
-                </p>
+                <p className="font-bold text-[#B45309]">{t.workspace.fairtradeWarningTitle}</p>
+                <p className="mt-0.5">{t.workspace.fairtradeWarningBody}</p>
               </div>
             </div>
           )}
@@ -588,33 +704,37 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
               className="p-4 rounded-xl bg-[#F9F8F6] border border-[#1F2937]/10 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs"
             >
               <div>
-                <p className="text-[#1F2937]/70">Custeio Agrícola Padrão</p>
+                <p className="text-[#1F2937]/70">{t.workspace.quickFarmingCost}</p>
                 <p className="mt-0.5 font-bold text-[#1B4332] tabular-nums">
-                  {formatBRL(sim.effectiveFarmingCostPerHaBrl, 0)}/ha
+                  {formatBRL(sim.effectiveFarmingCostPerHaBrl, 0, locale)}
+                  {t.workspace.perHa}
                 </p>
               </div>
               <div>
-                <p className="text-[#1F2937]/70">CAPEX Adequação Inicial</p>
+                <p className="text-[#1F2937]/70">{t.workspace.quickCapex}</p>
                 <p className="mt-0.5 font-bold text-[#1B4332] tabular-nums">
-                  {formatBRL(sim.effectiveCapexBrl, 0)}
+                  {formatBRL(sim.effectiveCapexBrl, 0, locale)}
                 </p>
               </div>
               <div>
-                <p className="text-[#1F2937]/70">Auditoria Anual (OPEX)</p>
+                <p className="text-[#1F2937]/70">{t.workspace.quickOpex}</p>
                 <p className="mt-0.5 font-bold text-[#1B4332] tabular-nums">
-                  {formatBRL(sim.effectiveAuditOpexBrl, 0)}/ano
+                  {formatBRL(sim.effectiveAuditOpexBrl, 0, locale)}
+                  {t.workspace.perYear}
                 </p>
               </div>
               <div>
-                <p className="text-[#1F2937]/70">Análises ISO 17025</p>
+                <p className="text-[#1F2937]/70">{t.workspace.quickLab}</p>
                 <p className="mt-0.5 font-bold text-[#1B4332] tabular-nums">
-                  {formatBRL(sim.effectiveLabIsoBrl, 0)}/ano
+                  {formatBRL(sim.effectiveLabIsoBrl, 0, locale)}
+                  {t.workspace.perYear}
                 </p>
               </div>
               <div>
-                <p className="text-[#1F2937]/70">Prêmio Médio Projetado</p>
+                <p className="text-[#1F2937]/70">{t.workspace.quickPremium}</p>
                 <p className="mt-0.5 font-bold text-[#15803D] tabular-nums">
-                  +{sim.effectivePremiumPercent}% (+{formatBRL(premiumBrlPerBag, 2)}/sc)
+                  +{sim.effectivePremiumPercent}% (+{formatBRL(premiumBrlPerBag, 2, locale)}
+                  {t.workspace.perBagShort})
                 </p>
               </div>
             </div>
@@ -623,27 +743,66 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
               data-testid="advanced-mode-panel"
               className="p-4 sm:p-5 rounded-xl bg-[#F9F8F6] border border-[#1B4332]/20 space-y-5"
             >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#1F2937]/10">
+                <div>
+                  <p className="text-xs font-bold text-[#1B4332]">
+                    {t.workspace.advHeaderPrefix} ({selectedScenarioMeta.shortLabel} ·{' '}
+                    {t.coffeeTypes[coffeeType]})
+                  </p>
+                  <p className="text-[11px] text-[#1F2937]/70 mt-0.5">{t.workspace.advHeaderHint}</p>
+                </div>
+
+                <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
+                  {assumptionsRestored && (
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      data-testid="assumptions-restored-feedback"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#15803D]"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t.workspace.assumptionsRestored}</span>
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="restore-advanced-defaults-btn"
+                    onClick={handleRestoreTechnicalAssumptions}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg border border-[#1B4332]/25 bg-white hover:bg-[#1B4332] hover:text-white text-xs font-semibold text-[#1B4332] transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t.workspace.restoreAssumptionsBtn}</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <label htmlFor="adv-farming-cost" className="block text-xs font-semibold text-[#1F2937]">
-                    Custeio Agrícola (R$/ha)
+                    {t.workspace.advFarmingLabel}
                   </label>
                   <input
                     id="adv-farming-cost"
                     data-testid="adv-farming-cost-input"
                     type="number"
-                    min={1000}
+                    min={0}
                     max={100000}
                     step={250}
-                    value={farmingCostPerHaBrl}
-                    onChange={(e) => setFarmingCostPerHaBrl(Math.max(0, Number(e.target.value) || 0))}
+                    placeholder="0"
+                    value={farmingCostPerHaBrl === 0 ? '' : farmingCostPerHaBrl}
+                    onChange={(e) =>
+                      setFarmingCostPerHaBrl(
+                        e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0),
+                      )
+                    }
                     className="mt-1.5 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="adv-capex" className="block text-xs font-semibold text-[#1F2937]">
-                    CAPEX Inicial (GPS, Terreiro, NR-31)
+                    {t.workspace.advCapexLabel}
                   </label>
                   <input
                     id="adv-capex"
@@ -652,15 +811,20 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                     min={0}
                     max={2000000}
                     step={500}
-                    value={initialCapexBrl}
-                    onChange={(e) => setInitialCapexBrl(Math.max(0, Number(e.target.value) || 0))}
+                    placeholder="0"
+                    value={initialCapexBrl === 0 ? '' : initialCapexBrl}
+                    onChange={(e) =>
+                      setInitialCapexBrl(
+                        e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0),
+                      )
+                    }
                     className="mt-1.5 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="adv-opex-audit" className="block text-xs font-semibold text-[#1F2937]">
-                    OPEX Auditoria Anual (R$/ano)
+                    {t.workspace.advOpexLabel}
                   </label>
                   <input
                     id="adv-opex-audit"
@@ -669,15 +833,20 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                     min={0}
                     max={500000}
                     step={250}
-                    value={annualAuditOpexBrl}
-                    onChange={(e) => setAnnualAuditOpexBrl(Math.max(0, Number(e.target.value) || 0))}
+                    placeholder="0"
+                    value={annualAuditOpexBrl === 0 ? '' : annualAuditOpexBrl}
+                    onChange={(e) =>
+                      setAnnualAuditOpexBrl(
+                        e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0),
+                      )
+                    }
                     className="mt-1.5 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="adv-lab-iso" className="block text-xs font-semibold text-[#1F2937]">
-                    Análises Laboratoriais ISO 17025 (R$/ano)
+                    {t.workspace.advLabLabel}
                   </label>
                   <input
                     id="adv-lab-iso"
@@ -686,8 +855,13 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                     min={0}
                     max={200000}
                     step={200}
-                    value={annualLabIsoBrl}
-                    onChange={(e) => setAnnualLabIsoBrl(Math.max(0, Number(e.target.value) || 0))}
+                    placeholder="0"
+                    value={annualLabIsoBrl === 0 ? '' : annualLabIsoBrl}
+                    onChange={(e) =>
+                      setAnnualLabIsoBrl(
+                        e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0),
+                      )
+                    }
                     className="mt-1.5 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
                   />
                 </div>
@@ -697,14 +871,15 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
               <div className="pt-3 border-t border-[#1F2937]/10">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <label htmlFor="adv-premium-slider" className="text-xs sm:text-sm font-bold text-[#1B4332]">
-                    Sensibilidade de Prêmio Esperado por Saca (%)
+                    {t.workspace.sliderLabel}
                   </label>
                   <span
                     data-testid="adv-premium-readout"
                     className="text-xs sm:text-sm font-bold text-[#15803D] tabular-nums"
                   >
-                    +{premiumPercent}% (+{formatBRL(premiumBrlPerBag, 2)}/saca · +
-                    {formatUSD(premiumBrlPerBag / usdFx)} · +{formatEUR(premiumBrlPerBag / eurFx)})
+                    +{premiumPercent}% (+{formatBRL(premiumBrlPerBag, 2, locale)}
+                    {t.workspace.perBagShort} · +{formatUSD(premiumBrlPerBag / usdFx, 2, locale)} · +
+                    {formatEUR(premiumBrlPerBag / eurFx, 2, locale)})
                   </span>
                 </div>
                 <input
@@ -719,15 +894,71 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                   className="w-full accent-[#D97706] cursor-pointer h-3"
                 />
                 <div className="flex justify-between text-[11px] text-[#1F2937]/65 tabular-nums mt-1">
-                  <span>0% (Sem prêmio)</span>
-                  <span>+15% (Fairtrade ref.)</span>
-                  <span>+25% (Orgânico ref.)</span>
-                  <span>+50% (Microlote Especial)</span>
+                  <span>{t.workspace.sliderZero}</span>
+                  <span>{t.workspace.sliderFtRef}</span>
+                  <span>{t.workspace.sliderOrgRef}</span>
+                  <span>{t.workspace.sliderMicroRef}</span>
                 </div>
               </div>
             </div>
           )}
+
+          {/* Primary Calculate CTA & Inline Input Validation */}
+          <div className="no-print pt-2 border-t border-[#1F2937]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex-1">
+              {calcValidationNotice && (
+                <p
+                  role="status"
+                  data-testid="roi-calc-validation"
+                  className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#991B1B]"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t.workspace.calculateMissingNotice}</span>
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              data-testid="roi-calculate-btn"
+              onClick={handleCalculateViability}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[44px] rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-semibold transition-colors shrink-0 cursor-pointer"
+            >
+              <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t.workspace.calculateBtn}</span>
+            </button>
+          </div>
         </div>
+
+        {/* Results Container: Shown only after producer fills Area & Productivity */}
+        <div id="roi-results-area" className="space-y-6 scroll-mt-24">
+          {sim.isZeroed ? (
+            <div
+              data-testid="roi-pending-results-card"
+              className="bg-white rounded-xl border border-[#1B4332]/20 p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5"
+            >
+              <div className="flex items-start gap-3.5 max-w-2xl">
+                <Calculator className="w-6 h-6 text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <h3 className="font-serif text-lg sm:text-xl font-bold text-[#1B4332]">
+                    {t.workspace.pendingResultsTitle}
+                  </h3>
+                  <p className="mt-1.5 text-sm text-[#1F2937]/80 leading-relaxed">
+                    {t.workspace.pendingResultsBody}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCalculateViability}
+                className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg bg-[#1B4332] hover:bg-[#143326] text-white text-xs sm:text-sm font-semibold shrink-0 transition-colors cursor-pointer"
+              >
+                <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t.workspace.calculateBtn}</span>
+              </button>
+            </div>
+          ) : (
+            <>
 
         {/* 4. Top Economic KPIs: Payback, Bag Price, 5-Year Incremental Gain */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -737,7 +968,7 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-                Payback do Investimento
+                {t.kpis.paybackTitle}
               </p>
               <Clock className="w-5 h-5 text-[#D97706] shrink-0" aria-hidden="true" />
             </div>
@@ -745,32 +976,37 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
               data-testid="roi-payback-value"
               className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332] tabular-nums"
             >
-              {sim.paybackLabel}
+              {sim.isZeroed ? t.kpis.noSimulationDash : sim.paybackLabel}
             </p>
             <p className="mt-1.5 text-xs text-[#1F2937]/75 tabular-nums">
-              CAPEX de {formatBRL(sim.effectiveCapexBrl, 0)} compensado pelo ganho líquido acumulado.
+              {t.kpis.paybackNote.replace(
+                '{capex}',
+                formatBRL(sim.effectiveCapexBrl, 0, locale),
+              )}
             </p>
           </div>
 
           <div className="bg-white rounded-xl border border-[#1F2937]/12 p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-                Preço Saca · {selectedPreset.shortLabel}
+                {t.kpis.bagPricePrefix} · {selectedScenarioMeta.shortLabel}
               </p>
               <TrendingUp className="w-5 h-5 text-[#15803D] shrink-0" aria-hidden="true" />
             </div>
             <p className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332] tabular-nums">
-              {certPriceMulti.brl}
+              {sim.isZeroed ? t.kpis.noSimulationDash : certPriceMulti.brl}
             </p>
             <p className="mt-1.5 text-xs text-[#1F2937]/75 tabular-nums">
-              {certPriceMulti.usd}/saca · {certPriceMulti.eur}/saca (+{sim.effectivePremiumPercent}%)
+              {certPriceMulti.usd}
+              {t.workspace.perBagShort} · {certPriceMulti.eur}
+              {t.workspace.perBagShort} (+{sim.effectivePremiumPercent}%)
             </p>
           </div>
 
           <div className="bg-white rounded-xl border border-[#1F2937]/12 p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#15803D]">
-                Ganho Líquido Acumulado (5 Anos)
+                {t.kpis.gain5YrTitle}
               </p>
               <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0" aria-hidden="true" />
             </div>
@@ -780,11 +1016,12 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                 sim.fiveYearIncrementalGainBrl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
               }`}
             >
-              {sim.fiveYearIncrementalGainBrl >= 0 ? '+' : ''}
-              {fiveYearGainMulti.brl}
+              {sim.isZeroed
+                ? t.kpis.noSimulationDash
+                : `${sim.fiveYearIncrementalGainBrl >= 0 ? '+' : ''}${fiveYearGainMulti.brl}`}
             </p>
             <p className="mt-1.5 text-xs text-[#1F2937]/75 tabular-nums">
-              {fiveYearGainMulti.usd} · {fiveYearGainMulti.eur} acima do convencional
+              {fiveYearGainMulti.usd} · {fiveYearGainMulti.eur} {t.kpis.aboveConvSuffix}
             </p>
           </div>
         </div>
@@ -797,18 +1034,18 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
           <div className="p-5 sm:p-6 border-b border-[#1F2937]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h3 className="font-serif text-lg sm:text-xl font-bold text-[#1B4332]">
-                DRE Comparativa Anual (Convencional vs. {selectedPreset.label})
+                {t.dre.titlePrefix} {selectedScenarioMeta.label}
+                {t.dre.vsLabel}
               </h3>
               <p className="mt-1 text-xs sm:text-sm text-[#1F2937]/75">
-                {scenario === 'organic'
-                  ? 'Coluna Orgânico apresenta a safra plena (a partir do Ano 3 após conversão UE 2018/848). Os Anos 1 e 2 de transição estão detalhados no gráfico de 5 anos.'
-                  : 'Valores operacionais anuais estabilizados em Reais (R$), Dólares (US$) e Euros (€) pela taxa PTAX configurada.'}
+                {scenario === 'organic' ? t.dre.organicSubtitle : t.dre.regularSubtitle}
               </p>
             </div>
             <div className="text-xs font-semibold text-[#15803D] tabular-nums shrink-0">
-              Diferencial Anual no Lucro:{' '}
+              {t.dre.annualDeltaLabel}{' '}
               {annualDeltaProfit >= 0 ? '+' : ''}
-              {formatBRL(annualDeltaProfit, 0)}/ano
+              {formatBRL(annualDeltaProfit, 0, locale)}
+              {t.workspace.perYear}
             </div>
           </div>
 
@@ -816,12 +1053,14 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[#F9F8F6] border-b border-[#1F2937]/12 text-xs font-bold text-[#1B4332]">
-                  <th className="py-3.5 px-5">Indicador Financeiro (DRE)</th>
-                  <th className="py-3.5 px-5 text-right text-[#6F3E2C]">Café Convencional</th>
-                  <th className="py-3.5 px-5 text-right text-[#1B4332]">
-                    {selectedPreset.shortLabel}
+                  <th className="py-3.5 px-5">{t.dre.colIndicator}</th>
+                  <th className="py-3.5 px-5 text-right text-[#6F3E2C]">
+                    {t.dre.colConventional}
                   </th>
-                  <th className="py-3.5 px-5 text-right text-[#15803D]">Variação</th>
+                  <th className="py-3.5 px-5 text-right text-[#1B4332]">
+                    {selectedScenarioMeta.shortLabel}
+                  </th>
+                  <th className="py-3.5 px-5 text-right text-[#15803D]">{t.dre.colVariation}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1F2937]/10 text-sm">
@@ -863,7 +1102,7 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
                           }`}
                         >
                           {diff >= 0 ? '+' : ''}
-                          {formatBRL(diff, row.decimals)}
+                          {formatBRL(diff, row.decimals, locale)}
                         </span>
                       </td>
                     </tr>
@@ -876,11 +1115,15 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
 
         {/* 6. 5-Year Cumulative Cashflow Chart */}
         <CumulativeCashflowChart
+          locale={locale}
           data={sim.yearlyCashflow}
-          scenarioLabel={selectedPreset.shortLabel}
+          scenarioLabel={selectedScenarioMeta.shortLabel}
           isOrganic={scenario === 'organic'}
           premiumPercent={sim.effectivePremiumPercent}
         />
+            </>
+          )}
+        </div>
 
         {/* 7. Methodological Transparency Note */}
         <div
@@ -889,17 +1132,15 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
         >
           <Info className="w-5 h-5 text-[#1B4332] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="text-xs sm:text-sm text-[#1F2937]/80 leading-relaxed space-y-1.5">
-            <h4 className="font-serif text-base font-bold text-[#1B4332]">
-              Nota de Transparência Metodológica e Premissas Técnicas
-            </h4>
+            <h4 className="font-serif text-base font-bold text-[#1B4332]">{t.methodology.title}</h4>
             <p>
-              <strong>1. Câmbio e Bolsa de NY:</strong> As conversões entre Real, Dólar e Euro utilizam a cotação PTAX oficial mais recente obtida via API aberta do Banco Central do Brasil (ou referência offline editável em fins de semana/feriados). A conversão da Bolsa de NY adota o fator técnico de <strong>132,276 lb por saca de 60 kg</strong> acrescido do diferencial negociado.
+              <strong>{t.methodology.p1Lead}</strong> {t.methodology.p1Body}
             </p>
             <p>
-              <strong>2. Transição Orgânica (Reg. UE 2018/848 e Lei 10.831/2003):</strong> Quando o cenário Orgânico é selecionado, o modelo aplica automaticamente queda conservadora de <strong>-15% de produtividade nos Anos 1 e 2</strong> com venda a preço convencional (café em conversão), liberando o prêmio orgânico a partir do Ano 3 com emissão do Certificado de Inspeção (COI).
+              <strong>{t.methodology.p2Lead}</strong> {t.methodology.p2Body}
             </p>
             <p>
-              <strong>3. Custos de Conformidade e Auditoria:</strong> Os valores de Modo Rápido refletem médias setoriais brasileiras (georreferenciamento EUDR, auditorias anuais 4C/RA/Fairtrade diluídas via cooperativa quando aplicável e laudos multirresíduos LMR/Ocratoxina A em laboratórios acreditados ISO/IEC 17025). Ajuste qualquer premissa no Modo Avançado para aderência exata ao seu talhão.
+              <strong>{t.methodology.p3Lead}</strong> {t.methodology.p3Body}
             </p>
           </div>
         </div>
@@ -909,13 +1150,15 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
           <div className="no-print bg-white rounded-xl border border-[#1B4332]/20 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#6F3E2C]">
-                Viabilidade &amp; Comercialização Internacional
+                {t.support.kicker}
               </p>
               <h4 className="mt-1 font-serif text-base sm:text-lg font-bold text-[#1B4332]">
-                Deseja revisar esta projeção de ROI e estruturar a certificação da safra?
+                {t.support.title}
               </h4>
               <p className="mt-1 text-xs sm:text-sm text-[#1F2937]/75">
-                Os valores da sua simulação atual ({selectedPreset.shortLabel} · {areaHa} ha) são enviados automaticamente para a consultoria.
+                {t.support.subtitleTemplate
+                  .replace('{scenario}', selectedScenarioMeta.shortLabel)
+                  .replace('{area}', String(areaHa))}
               </p>
             </div>
             <button
@@ -925,7 +1168,7 @@ export const FairTradeCalculator: React.FC<FairTradeCalculatorProps> = ({
               className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-lg bg-[#1B4332] hover:bg-[#143326] text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 cursor-pointer"
             >
               <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Falar com Consultor sobre ROI</span>
+              <span>{TRANSLATIONS[locale].consultation.roiConsultCta}</span>
             </button>
           </div>
         )}

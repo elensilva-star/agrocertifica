@@ -80,3 +80,19 @@ test('orders pending action plan items by severity (critical first)', () => {
   assert.equal(pending[0].id, 'c1');
   assert.equal(pending[1].id, 'c3');
 });
+
+test('localizes readiness status labels for EN and IT', () => {
+  const enReady = evaluateAuditReadiness(
+    sampleCriteria,
+    { c1: 'compliant', c2: 'compliant', c3: 'compliant' },
+    'en',
+  );
+  assert.equal(enReady.statusLabel, 'Ready for EU Export');
+
+  const itCritical = evaluateAuditReadiness(
+    sampleCriteria,
+    { c1: 'pending', c2: 'compliant', c3: 'compliant' },
+    'it',
+  );
+  assert.equal(itCritical.statusLabel, 'Attenzione Critica');
+});

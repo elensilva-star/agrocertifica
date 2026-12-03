@@ -5,10 +5,13 @@ import {
   ClipboardCheck,
   Copy,
   FileText,
+  Info,
   Send,
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { useLocale } from '../i18n/LocaleContext';
+import { TRANSLATIONS, type Locale } from '../i18n/translations';
 import {
   buildConsultationSummaryText,
   type ConsultationContextData,
@@ -16,36 +19,50 @@ import {
 import { formatBRL } from '../utils/fairTradeMath';
 
 interface ConsultationModalProps {
+  locale?: Locale;
   isOpen: boolean;
   onClose: () => void;
   contextData: ConsultationContextData;
 }
 
-const CONSULTANCY_FOCUS_OPTIONS = [
-  'Adequação EUDR (Polígonos GeoJSON / Sistema TRACES)',
-  'Certificação Fairtrade (SPO), Rainforest Alliance ou 4C',
-  'Transição para Café Orgânico UE (Reg. 2018/848 e COI)',
-  'Conformidade LMR, Ocratoxina A e Exportação Direta (ePhyto / DU-E)',
-];
+const CLIPBOARD_LABELS: Record<
+  Locale,
+  { protocol: string; draft: string; applicant: string; contact: string; focus: string; header: string; notes: string }
+> = {
+  pt: { protocol: 'Protocolo', draft: 'Rascunho', applicant: 'Solicitante', contact: 'Contato', focus: 'Foco', header: 'Resumo AgroCertifica', notes: 'Observações' },
+  en: { protocol: 'Protocol', draft: 'Draft', applicant: 'Applicant', contact: 'Contact', focus: 'Focus', header: 'AgroCertifica Summary', notes: 'Notes' },
+  fr: { protocol: 'Protocole', draft: 'Brouillon', applicant: 'Demandeur', contact: 'Contact', focus: 'Objectif', header: 'Synthèse AgroCertifica', notes: 'Notes' },
+  de: { protocol: 'Protokoll', draft: 'Entwurf', applicant: 'Antragsteller', contact: 'Kontakt', focus: 'Fokus', header: 'AgroCertifica-Zusammenfassung', notes: 'Hinweise' },
+  es: { protocol: 'Protocolo', draft: 'Borrador', applicant: 'Solicitante', contact: 'Contacto', focus: 'Enfoque', header: 'Resumen AgroCertifica', notes: 'Notas' },
+  it: { protocol: 'Protocollo', draft: 'Bozza', applicant: 'Richiedente', contact: 'Contatto', focus: 'Focus', header: 'Riepilogo AgroCertifica', notes: 'Note' },
+};
 
 export const ConsultationModal: React.FC<ConsultationModalProps> = ({
+  locale,
   isOpen,
   onClose,
   contextData,
 }) => {
+  const contextLocale = useLocale();
+  const activeLocale = locale ?? contextLocale;
+  const m = TRANSLATIONS[activeLocale].consultation.modal;
+  const clipLbl = CLIPBOARD_LABELS[activeLocale] ?? CLIPBOARD_LABELS.pt;
+
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
   const [region, setRegion] = useState('');
-  const [focusTopic, setFocusTopic] = useState(CONSULTANCY_FOCUS_OPTIONS[0]);
+  const [focusIndex, setFocusIndex] = useState(0);
   const [notes, setNotes] = useState('');
   const [includeAutoSummary, setIncludeAutoSummary] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [submittedProtocol, setSubmittedProtocol] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const focusTopic = m.focusOptions[focusIndex] ?? m.focusOptions[0];
+
   const summaryText = useMemo(
-    () => buildConsultationSummaryText(contextData),
-    [contextData],
+    () => buildConsultationSummaryText(contextData, activeLocale),
+    [contextData, activeLocale],
   );
 
   useEffect(() => {
@@ -67,7 +84,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !contact.trim()) {
-      setErrorMessage('Informe seu nome (ou cooperativa) e um telefone/e-mail para retorno.');
+      setErrorMessage(m.validationError);
       return;
     }
     setErrorMessage('');
@@ -82,12 +99,12 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
 
   const handleCopyFullPayload = async () => {
     const payload = [
-      `Protocolo: ${submittedProtocol ?? 'Pré-agendamento'}`,
-      `Solicitante: ${name || 'Não informado'} (${region || 'Região não informada'})`,
-      `Contato: ${contact || 'Não informado'}`,
-      `Foco: ${focusTopic}`,
-      includeAutoSummary ? `\n--- Resumo Automático AgroCertifica ---\n${summaryText}` : '',
-      notes.trim() ? `\nObservações: ${notes.trim()}` : '',
+      `${clipLbl.protocol}: ${submittedProtocol ?? clipLbl.draft}`,
+      `${clipLbl.applicant}: ${name || '-'} (${region || '-'})`,
+      `${clipLbl.contact}: ${contact || '-'}`,
+      `${clipLbl.focus}: ${focusTopic}`,
+      includeAutoSummary ? `\n--- ${clipLbl.header} ---\n${summaryText}` : '',
+      notes.trim() ? `\n${clipLbl.notes}: ${notes.trim()}` : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -119,13 +136,13 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-[#6F3E2C] flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
-              <span>Consultoria Especializada em Cafeicultura &amp; Exportação UE</span>
+              <span>{m.kicker}</span>
             </p>
             <h3
               id="consult-modal-title"
               className="mt-1 font-serif text-lg sm:text-xl font-bold text-[#1B4332]"
             >
-              Agendar Diagnóstico Personalizado
+              {m.title}
             </h3>
           </div>
 
@@ -133,7 +150,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
             type="button"
             data-testid="consultation-close-btn"
             onClick={onClose}
-            aria-label="Fechar modal de agendamento"
+            aria-label={m.closeAria}
             className="w-10 h-10 rounded-lg border border-[#1F2937]/15 bg-[#F9F8F6] hover:bg-[#1B4332] hover:text-white text-[#1F2937] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
@@ -142,6 +159,21 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-5 sm:p-6 space-y-5">
+          {/* Institutional & Educational COIL Disclaimer */}
+          <div
+            data-testid="modal-legal-disclaimer"
+            className="rounded-xl border border-[#1B4332]/20 bg-white px-4 py-3 flex items-start gap-2.5 text-xs text-[#1F2937]/85 leading-relaxed"
+          >
+            <Info className="w-4 h-4 text-[#1B4332] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-bold text-[#1B4332]">{m.demoNoticeTitle}</p>
+              <p>{m.demoNoticeBody}</p>
+              <p className="text-[11px] text-[#1F2937]/70 pt-0.5">
+                {TRANSLATIONS[activeLocale].footer.legalDisclaimer}
+              </p>
+            </div>
+          </div>
+
           {/* Automatic Context Summary Card */}
           <div
             data-testid="consultation-auto-summary"
@@ -150,7 +182,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-[#1B4332] flex items-center gap-1.5">
                 <FileText className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
-                <span>Resumo Automático Puxado das Ferramentas</span>
+                <span>{m.summaryTitle}</span>
               </p>
 
               <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1F2937]/80 cursor-pointer">
@@ -160,54 +192,54 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                   onChange={(e) => setIncludeAutoSummary(e.target.checked)}
                   className="accent-[#1B4332] w-4 h-4 cursor-pointer"
                 />
-                <span>Anexar ao diagnóstico</span>
+                <span>{m.attachSummary}</span>
               </label>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="p-3 rounded-lg bg-[#F9F8F6] border border-[#1F2937]/10">
-                <p className="font-bold text-[#6F3E2C]">Simulador de Certificação</p>
+                <p className="font-bold text-[#6F3E2C]">{m.simLabel}</p>
                 {contextData.simulator ? (
                   <div className="mt-1 space-y-0.5 text-[#1F2937]/85">
                     <p>
-                      <strong>Selo:</strong> {contextData.simulator.recommendedSeal}
+                      <strong>{m.sealLabel}:</strong> {contextData.simulator.recommendedSeal}
                     </p>
                     <p>
-                      <strong>Perfil/Área:</strong> {contextData.simulator.profileLabel} ·{' '}
+                      <strong>{m.profileAreaLabel}:</strong> {contextData.simulator.profileLabel} ·{' '}
                       {contextData.simulator.areaLabel}
                     </p>
                     <p>
-                      <strong>Prazo Est.:</strong> {contextData.simulator.estimatedTimeLabel}
+                      <strong>{m.estTimelineLabel}:</strong>{' '}
+                      {contextData.simulator.estimatedTimeLabel}
                     </p>
                   </div>
                 ) : (
                   <p className="mt-1 text-[#1F2937]/70">
-                    Perfil selecionado: <strong>{contextData.activeProfileHome}</strong>. (Preencha a aba Simulador para detalhamento completo.)
+                    {m.selectedProfilePrefix} <strong>{contextData.activeProfileHome}</strong>.{' '}
+                    {m.simPendingNote}
                   </p>
                 )}
               </div>
 
               <div className="p-3 rounded-lg bg-[#F9F8F6] border border-[#1F2937]/10">
-                <p className="font-bold text-[#6F3E2C]">Calculadora Financeira (ROI)</p>
+                <p className="font-bold text-[#6F3E2C]">{m.calcLabel}</p>
                 {contextData.roi ? (
                   <div className="mt-1 space-y-0.5 text-[#1F2937]/85 tabular-nums">
                     <p>
-                      <strong>Cenário:</strong> {contextData.roi.scenarioLabel} (+
+                      <strong>{m.scenarioLabel}:</strong> {contextData.roi.scenarioLabel} (+
                       {contextData.roi.effectivePremiumPercent}%)
                     </p>
                     <p>
-                      <strong>Escala:</strong> {contextData.roi.areaHa} ha ×{' '}
-                      {contextData.roi.productivityBagsPerHa} sc/ha
+                      <strong>{m.scaleLabel}:</strong> {contextData.roi.areaHa} ha ×{' '}
+                      {contextData.roi.productivityBagsPerHa} {m.bagsPerHaUnit}
                     </p>
                     <p>
-                      <strong>Payback / 5 anos:</strong> {contextData.roi.paybackLabel} ·{' '}
-                      {formatBRL(contextData.roi.fiveYearIncrementalGainBrl, 0)}
+                      <strong>{m.payback5yrLabel}:</strong> {contextData.roi.paybackLabel} ·{' '}
+                      {formatBRL(contextData.roi.fiveYearIncrementalGainBrl, 0, activeLocale)}
                     </p>
                   </div>
                 ) : (
-                  <p className="mt-1 text-[#1F2937]/70">
-                    Simulação financeira ainda não iniciada nesta sessão.
-                  </p>
+                  <p className="mt-1 text-[#1F2937]/70">{m.roiPendingNote}</p>
                 )}
               </div>
             </div>
@@ -222,13 +254,13 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                 <CheckCircle2 className="w-6 h-6 text-[#15803D] shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-[#15803D]">
-                    Solicitação Registrada · Protocolo {submittedProtocol}
+                    {m.confirmedBadgePrefix} {submittedProtocol}
                   </p>
                   <h4 className="mt-1 font-serif text-lg font-bold text-[#1B4332]">
-                    Diagnóstico encaminhado para a equipe técnica AgroCertifica
+                    {m.confirmedTitle}
                   </h4>
                   <p className="mt-1.5 text-sm text-[#1F2937]/80 leading-relaxed">
-                    Um especialista em conformidade EUDR, LMR e certificações de café analisará os parâmetros informados e retornará pelo contato <strong>{contact}</strong> em até 1 dia útil.
+                    {m.confirmedBodyPrefix} <strong>{contact}</strong> {m.confirmedBodySuffix}
                   </p>
                 </div>
               </div>
@@ -242,12 +274,12 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                   {copied ? (
                     <>
                       <Check className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
-                      <span className="text-[#15803D]">Protocolo e Resumo Copiados</span>
+                      <span className="text-[#15803D]">{m.copiedBtn}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-4 h-4" aria-hidden="true" />
-                      <span>Copiar Protocolo e Resumo</span>
+                      <span>{m.copyBtn}</span>
                     </>
                   )}
                 </button>
@@ -258,7 +290,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                   className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg border border-[#1F2937]/20 bg-white text-xs font-semibold text-[#1F2937] hover:bg-[#F9F8F6] cursor-pointer"
                 >
                   <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
-                  <span>Nova Solicitação</span>
+                  <span>{m.newRequestBtn}</span>
                 </button>
 
                 <button
@@ -266,7 +298,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                   onClick={onClose}
                   className="ml-auto inline-flex items-center px-5 py-2.5 min-h-[44px] rounded-lg bg-[#1B4332] hover:bg-[#143326] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Concluir e Voltar
+                  {m.doneBtn}
                 </button>
               </div>
             </div>
@@ -284,7 +316,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="consult-name" className="block text-xs font-semibold text-[#1F2937]">
-                    Nome Completo ou Cooperativa *
+                    {m.formNameLabel}
                   </label>
                   <input
                     id="consult-name"
@@ -293,14 +325,14 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex.: Fazenda Boa Esperança / Cooxupé"
+                    placeholder={m.formNamePlaceholder}
                     className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-[#F9F8F6] text-sm text-[#1F2937]"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="consult-contact" className="block text-xs font-semibold text-[#1F2937]">
-                    WhatsApp ou E-mail Corporativo *
+                    {m.formContactLabel}
                   </label>
                   <input
                     id="consult-contact"
@@ -309,7 +341,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                     required
                     value={contact}
                     onChange={(e) => setContact(e.target.value)}
-                    placeholder="(35) 99999-0000 ou nome@cooperativa.com.br"
+                    placeholder={m.formContactPlaceholder}
                     className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-[#F9F8F6] text-sm text-[#1F2937]"
                   />
                 </div>
@@ -318,30 +350,30 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="consult-region" className="block text-xs font-semibold text-[#1F2937]">
-                    Região Cafeeira / Município - UF
+                    {m.formRegionLabel}
                   </label>
                   <input
                     id="consult-region"
                     type="text"
                     value={region}
                     onChange={(e) => setRegion(e.target.value)}
-                    placeholder="Ex.: Sul de Minas, Cerrado Mineiro, Matas de MG"
+                    placeholder={m.formRegionPlaceholder}
                     className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-[#F9F8F6] text-sm text-[#1F2937]"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="consult-focus" className="block text-xs font-semibold text-[#1F2937]">
-                    Foco Principal da Consultoria
+                    {m.formFocusLabel}
                   </label>
                   <select
                     id="consult-focus"
-                    value={focusTopic}
-                    onChange={(e) => setFocusTopic(e.target.value)}
+                    value={focusIndex}
+                    onChange={(e) => setFocusIndex(Number(e.target.value))}
                     className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-[#F9F8F6] text-sm text-[#1F2937]"
                   >
-                    {CONSULTANCY_FOCUS_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
+                    {m.focusOptions.map((opt, idx) => (
+                      <option key={opt} value={idx}>
                         {opt}
                       </option>
                     ))}
@@ -351,14 +383,14 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
 
               <div>
                 <label htmlFor="consult-notes" className="block text-xs font-semibold text-[#1F2937]">
-                  Detalhes Adicionais (opcional)
+                  {m.formNotesLabel}
                 </label>
                 <textarea
                   id="consult-notes"
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Informe dúvidas sobre embarque previsto, número de talhões ou necessidade de análise laboratorial..."
+                  placeholder={m.formNotesPlaceholder}
                   className="mt-1 w-full px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-[#F9F8F6] text-sm text-[#1F2937]"
                 />
               </div>
@@ -369,7 +401,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                   onClick={onClose}
                   className="px-4 py-2.5 min-h-[44px] rounded-lg border border-[#1F2937]/20 bg-white text-xs sm:text-sm font-semibold text-[#1F2937] hover:bg-[#F9F8F6] cursor-pointer"
                 >
-                  Cancelar
+                  {m.cancelBtn}
                 </button>
                 <button
                   type="submit"
@@ -377,7 +409,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
                   className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                 >
                   <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Solicitar Diagnóstico Especializado</span>
+                  <span>{m.submitBtn}</span>
                 </button>
               </div>
             </form>

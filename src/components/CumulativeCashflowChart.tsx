@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
+import { CALC_I18N } from '../i18n/simulatorAndCalcI18n';
+import type { Locale } from '../i18n/translations';
 import { formatBRL } from '../utils/fairTradeMath';
 import type { YearlyCashflowPoint } from '../utils/roiCalculator';
 
 interface CumulativeCashflowChartProps {
+  locale?: Locale;
   data: YearlyCashflowPoint[];
   scenarioLabel: string;
   isOrganic: boolean;
@@ -10,12 +13,14 @@ interface CumulativeCashflowChartProps {
 }
 
 export const CumulativeCashflowChart: React.FC<CumulativeCashflowChartProps> = ({
+  locale = 'pt',
   data,
   scenarioLabel,
   isOrganic,
   premiumPercent = 25,
 }) => {
   const [selectedYear, setSelectedYear] = useState<number>(5);
+  const t = CALC_I18N[locale].chart;
 
   const width = 680;
   const height = 270;
@@ -40,11 +45,17 @@ export const CumulativeCashflowChart: React.FC<CumulativeCashflowChartProps> = (
     padTop + ((rawMax - value) / range) * plotH;
 
   const convPath = data
-    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${xPos(idx).toFixed(1)} ${yPos(pt.conventionalCumulativeBrl).toFixed(1)}`)
+    .map(
+      (pt, idx) =>
+        `${idx === 0 ? 'M' : 'L'} ${xPos(idx).toFixed(1)} ${yPos(pt.conventionalCumulativeBrl).toFixed(1)}`,
+    )
     .join(' ');
 
   const certPath = data
-    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${xPos(idx).toFixed(1)} ${yPos(pt.certifiedCumulativeBrl).toFixed(1)}`)
+    .map(
+      (pt, idx) =>
+        `${idx === 0 ? 'M' : 'L'} ${xPos(idx).toFixed(1)} ${yPos(pt.certifiedCumulativeBrl).toFixed(1)}`,
+    )
     .join(' ');
 
   const zeroY = yPos(0);
@@ -58,8 +69,13 @@ export const CumulativeCashflowChart: React.FC<CumulativeCashflowChartProps> = (
   const formatCompactBRL = (val: number) => {
     const abs = Math.abs(val);
     const sign = val < 0 ? '-' : '';
-    if (abs >= 1_000_000) return `${sign}R$ ${(abs / 1_000_000).toFixed(1).replace('.', ',')}M`;
-    if (abs >= 1_000) return `${sign}R$ ${Math.round(abs / 1_000)} mil`;
+    const dec = locale === 'en' ? '.' : ',';
+    if (abs >= 1_000_000) {
+      return `${sign}R$ ${(abs / 1_000_000).toFixed(1).replace('.', dec)}M`;
+    }
+    if (abs >= 1_000) {
+      return `${sign}R$ ${Math.round(abs / 1_000)} ${t.compactThousandSuffix}`;
+    }
     return `${sign}R$ ${Math.round(abs)}`;
   };
 
@@ -70,13 +86,11 @@ export const CumulativeCashflowChart: React.FC<CumulativeCashflowChartProps> = (
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h4 className="font-serif text-lg font-bold text-[#1B4332]">
-            Fluxo de Caixa Acumulado em 5 Anos (5 Safras)
-          </h4>
+          <h4 className="font-serif text-lg font-bold text-[#1B4332]">{t.title}</h4>
           <p className="text-xs text-[#1F2937]/75">
             {isOrganic
-              ? `Anos 1 e 2 refletem transição orgânica (-15% produtividade, preço convencional); prêmio de +${premiumPercent}% a partir do Ano 3.`
-              : 'Comparação cumulativa descontando CAPEX inicial (Ano 1) e custos anuais de auditoria e análises.'}
+              ? t.organicSub.replace('{pct}', String(premiumPercent))
+              : t.regularSub}
           </p>
         </div>
 
@@ -90,7 +104,7 @@ export const CumulativeCashflowChart: React.FC<CumulativeCashflowChartProps> = (
               className="w-3.5 h-0.5 border-t-2 border-dashed border-[#6F3E2C] inline-block"
               aria-hidden="true"
             />
-            <span>Convencional</span>
+            <span>{t.conventionalLegend}</span>
           </span>
         </div>
       </div>
@@ -100,7 +114,7 @@ export const CumulativeCashflowChart: React.FC<CumulativeCashflowChartProps> = (
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label="Gráfico de Fluxo de Caixa Acumulado em 5 Anos comparando Cenário Certificado e Café Convencional"
+          aria-label={t.ariaLabel}
           className="w-full h-auto min-w-[420px]"
         >
           {/* Organic transition zone shading for Years 1-2 */}
@@ -142,7 +156,7 @@ export const CumulativeCashflowChart: React.FC<CumulativeCashflowChartProps> = (
             );
           })}
 
-          {/* Baseline zero line if not already rendered */}
+          {/* Baseline zero line */}
           {zeroY >= padTop && zeroY <= padTop + plotH && (
             <line
               x1={padLeft}
@@ -231,26 +245,28 @@ export const CumulativeCashflowChart: React.FC<CumulativeCashflowChartProps> = (
             <p className="mt-0.5 font-medium text-[#1F2937]">{activePoint.phaseLabel}</p>
           </div>
           <div>
-            <p className="text-[#1F2937]/70">Acumulado Convencional</p>
+            <p className="text-[#1F2937]/70">{t.convCumLabel}</p>
             <p className="mt-0.5 font-bold text-[#6F3E2C] tabular-nums">
-              {formatBRL(activePoint.conventionalCumulativeBrl, 0)}
+              {formatBRL(activePoint.conventionalCumulativeBrl, 0, locale)}
             </p>
           </div>
           <div>
-            <p className="text-[#1F2937]/70">Acumulado {scenarioLabel}</p>
+            <p className="text-[#1F2937]/70">
+              {t.certCumPrefix} {scenarioLabel}
+            </p>
             <p className="mt-0.5 font-bold text-[#1B4332] tabular-nums">
-              {formatBRL(activePoint.certifiedCumulativeBrl, 0)}
+              {formatBRL(activePoint.certifiedCumulativeBrl, 0, locale)}
             </p>
           </div>
           <div>
-            <p className="text-[#1F2937]/70">Diferença Líquida Acumulada</p>
+            <p className="text-[#1F2937]/70">{t.diffCumLabel}</p>
             <p
               className={`mt-0.5 font-bold tabular-nums ${
                 activePoint.incrementalCumulativeBrl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
               }`}
             >
               {activePoint.incrementalCumulativeBrl >= 0 ? '+' : ''}
-              {formatBRL(activePoint.incrementalCumulativeBrl, 0)}
+              {formatBRL(activePoint.incrementalCumulativeBrl, 0, locale)}
             </p>
           </div>
         </div>

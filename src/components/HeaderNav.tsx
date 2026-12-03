@@ -77,7 +77,7 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
         </button>
 
         {/* Zone 2: 5 Main Navigation Tabs (Desktop xl+) */}
-        <nav aria-label="Navegação principal" className="hidden xl:flex items-center gap-4 2xl:gap-6">
+        <nav aria-label={tNav.mainNavAria} className="hidden xl:flex items-center gap-4 2xl:gap-6">
           {NAV_IDS.map((id) => {
             const isActive = activeSection === id;
             const label = getNavLabel(locale, id);
@@ -151,7 +151,7 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
       {mobileMenuOpen && (
         <nav
           id="mobile-nav-drawer"
-          aria-label="Menu de navegação móvel"
+          aria-label={tNav.mobileNavAria}
           className="xl:hidden bg-white border-t border-[#1F2937]/10 shadow-lg"
         >
           <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-1">

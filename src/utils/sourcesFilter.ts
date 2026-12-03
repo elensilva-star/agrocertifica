@@ -12,6 +12,7 @@ export function filterOfficialSources(
   sources: OfficialSourceEntry[],
   category: 'all' | SourceCategory,
   searchQuery: string,
+  localizedCategories?: Record<SourceCategory, string>,
 ): OfficialSourceEntry[] {
   const query = normalize(searchQuery);
 
@@ -22,8 +23,9 @@ export function filterOfficialSources(
     if (!query) {
       return true;
     }
+    const localizedCategory = localizedCategories?.[item.category] ?? '';
     const haystack = normalize(
-      `${item.topic} ${item.authority} ${item.reference} ${item.category}`,
+      `${item.topic} ${item.authority} ${item.reference} ${item.category} ${localizedCategory}`,
     );
     return haystack.includes(query);
   });

@@ -129,29 +129,53 @@ export function calculateFairTradeBatch(input: FairTradeInput): FairTradeResult 
   };
 }
 
-export function formatUSD(value: number, decimals = 2): string {
-  return new Intl.NumberFormat('pt-BR', {
+const INTL_LOCALES: Record<'pt' | 'en' | 'fr' | 'de' | 'es' | 'it', string> = {
+  pt: 'pt-BR',
+  en: 'en-US',
+  fr: 'fr-FR',
+  de: 'de-DE',
+  es: 'es-ES',
+  it: 'it-IT',
+};
+
+export function formatUSD(
+  value: number,
+  decimals = 2,
+  locale: 'pt' | 'en' | 'fr' | 'de' | 'es' | 'it' = 'pt',
+): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return new Intl.NumberFormat(INTL_LOCALES[locale], {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(value);
+  }).format(safe);
 }
 
-export function formatBRL(value: number, decimals = 2): string {
-  return new Intl.NumberFormat('pt-BR', {
+export function formatBRL(
+  value: number,
+  decimals = 2,
+  locale: 'pt' | 'en' | 'fr' | 'de' | 'es' | 'it' = 'pt',
+): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return new Intl.NumberFormat(INTL_LOCALES[locale], {
     style: 'currency',
     currency: 'BRL',
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(value);
+  }).format(safe);
 }
 
-export function formatNumberPtBR(value: number, decimals = 0): string {
-  return new Intl.NumberFormat('pt-BR', {
+export function formatNumberPtBR(
+  value: number,
+  decimals = 0,
+  locale: 'pt' | 'en' | 'fr' | 'de' | 'es' | 'it' = 'pt',
+): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return new Intl.NumberFormat(INTL_LOCALES[locale], {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(value);
+  }).format(safe);
 }
 
 export function buildFairTradeCsv(input: FairTradeInput, result: FairTradeResult): string {

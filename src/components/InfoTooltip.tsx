@@ -1,6 +1,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { HelpCircle, X } from 'lucide-react';
 import { GLOSSARY_TOOLTIPS } from '../data/coffeeGuideData';
+import { GUIDE_CHECKLIST_BY_LOCALE } from '../i18n/guideAndChecklistI18n';
+import { useLocale } from '../i18n/LocaleContext';
+import { TRANSLATIONS } from '../i18n/translations';
 
 interface InfoTooltipProps {
   glossaryKey?: keyof typeof GLOSSARY_TOOLTIPS;
@@ -24,12 +27,14 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
   const tooltipId = useId();
+  const locale = useLocale();
+  const common = TRANSLATIONS[locale].common;
 
-  const entry = glossaryKey ? GLOSSARY_TOOLTIPS[glossaryKey] : undefined;
-  const resolvedTitle = title ?? entry?.title ?? entry?.term ?? label ?? 'Nota Técnica';
+  const entry = glossaryKey ? GUIDE_CHECKLIST_BY_LOCALE[locale].glossary[glossaryKey] : undefined;
+  const resolvedTitle = title ?? entry?.title ?? entry?.term ?? label ?? common.technicalNote;
   const resolvedSummary = summary ?? entry?.summary ?? '';
   const resolvedNote = technicalNote ?? entry?.technicalNote ?? '';
-  const triggerLabel = inlineText ?? label ?? entry?.term ?? 'Saiba mais';
+  const triggerLabel = inlineText ?? label ?? entry?.term ?? common.learnMore;
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +70,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
           onClick={() => setOpen((prev) => !prev)}
           aria-expanded={open}
           aria-controls={open ? tooltipId : undefined}
-          aria-label={`Explicação técnica: ${resolvedTitle}`}
+          aria-label={`${common.tooltipAria} ${resolvedTitle}`}
           className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-2 -mx-1 rounded-lg text-[#6F3E2C] hover:text-[#1B4332] hover:bg-[#1B4332]/8 transition-colors cursor-pointer"
         >
           <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -76,7 +81,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
           onClick={() => setOpen((prev) => !prev)}
           aria-expanded={open}
           aria-controls={open ? tooltipId : undefined}
-          aria-label={`Explicação técnica sobre ${triggerLabel}`}
+          aria-label={`${common.tooltipInlineAria} ${triggerLabel}`}
           className="inline-flex items-center gap-1 font-medium text-[#1B4332] underline decoration-[#D97706] decoration-dashed underline-offset-4 hover:text-[#6F3E2C] hover:bg-[#D97706]/10 rounded px-1 py-0.5 -mx-0.5 transition-colors cursor-pointer"
         >
           <span>{triggerLabel}</span>
@@ -94,7 +99,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
           <span className="flex items-start justify-between gap-3">
             <span className="block">
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#F59E0B]">
-                Glossário Técnico
+                {common.glossaryKicker}
               </span>
               <span className="block font-serif text-sm font-semibold text-white mt-0.5 leading-snug">
                 {resolvedTitle}
@@ -103,7 +108,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label={`Fechar explicação sobre ${resolvedTitle}`}
+              aria-label={`${common.closeAria} ${resolvedTitle}`}
               className="inline-flex items-center justify-center w-8 h-8 -mt-1 -mr-1 rounded-lg text-gray-300 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" aria-hidden="true" />

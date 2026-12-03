@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, MessageSquareText } from 'lucide-react';
+import { ArrowLeft, Info, MessageSquareText } from 'lucide-react';
 import { AgroLogo } from './components/AgroLogo';
 import { AuditChecklist } from './components/AuditChecklist';
 import { CertificationSimulator } from './components/CertificationSimulator';
@@ -18,6 +18,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfficialSources } from './components/OfficialSources';
 import { PillarArticleSection } from './components/PillarArticleSection';
 import { ProfileSelector } from './components/ProfileSelector';
+import { LocaleProvider } from './i18n/LocaleContext';
 import {
   TRANSLATIONS,
   type Locale,
@@ -63,6 +64,7 @@ export default function App() {
 
   const tTabs = TRANSLATIONS[locale].tabs;
   const tFooter = TRANSLATIONS[locale].footer;
+  const tConsult = TRANSLATIONS[locale].consultation;
   const activeProfileTitle = TRANSLATIONS[locale].profiles.items[selectedProfile].title;
 
   const renderTabBanner = (subtitle: string) => (
@@ -82,7 +84,8 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9F8F6] text-[#1F2937] pb-24 md:pb-0">
+    <LocaleProvider locale={locale}>
+      <div className="min-h-screen flex flex-col bg-[#F9F8F6] text-[#1F2937] pb-24 md:pb-0">
       <HeaderNav
         locale={locale}
         onChangeLocale={setLocale}
@@ -98,6 +101,15 @@ export default function App() {
               onNavigateTab={handleNavigateTab}
               onScrollToArticle={handleScrollToArticle}
             />
+            <div
+              data-testid="hero-legal-disclaimer"
+              className="bg-white/90 border-b border-[#1F2937]/10 py-3.5"
+            >
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-start gap-2.5 text-xs sm:text-[13px] text-[#1F2937]/80 leading-relaxed">
+                <Info className="w-4 h-4 text-[#1B4332] shrink-0 mt-0.5" aria-hidden="true" />
+                <p>{tFooter.legalDisclaimer}</p>
+              </div>
+            </div>
             <ProfileSelector
               locale={locale}
               selectedProfile={selectedProfile}
@@ -108,8 +120,8 @@ export default function App() {
               selectedProfile={selectedProfile}
               onNavigateTab={handleNavigateTab}
             />
-            <CoffeeStandardsGuide />
-            <GlossarySection />
+            <CoffeeStandardsGuide locale={locale} />
+            <GlossarySection locale={locale} />
           </>
         )}
 
@@ -117,6 +129,7 @@ export default function App() {
           <>
             {renderTabBanner(tTabs.simulatorIntro)}
             <CertificationSimulator
+              locale={locale}
               onNavigateToCalculator={() => handleNavigateTab('calculadora-roi')}
               onSnapshotChange={setSimSnapshot}
               onOpenConsultation={() => setConsultModalOpen(true)}
@@ -128,6 +141,7 @@ export default function App() {
           <>
             {renderTabBanner(tTabs.calculatorIntro)}
             <FairTradeCalculator
+              locale={locale}
               onRoiSnapshotChange={setRoiSnapshot}
               onOpenConsultation={() => setConsultModalOpen(true)}
             />
@@ -137,14 +151,14 @@ export default function App() {
         {activeTab === 'checklist-lmr' && (
           <>
             {renderTabBanner(tTabs.checklistIntro)}
-            <AuditChecklist />
+            <AuditChecklist locale={locale} />
           </>
         )}
 
         {activeTab === 'fontes-oficiais' && (
           <>
             {renderTabBanner(tTabs.sourcesIntro)}
-            <OfficialSources />
+            <OfficialSources locale={locale} />
           </>
         )}
       </main>
@@ -153,7 +167,14 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[#1F2937]/10">
             <div className="md:col-span-5 space-y-3">
-              <AgroLogo />
+              <button
+                type="button"
+                data-testid="footer-logo-btn"
+                onClick={() => handleNavigateTab('inicio')}
+                className="rounded-lg focus-visible:outline-2 shrink-0 text-left cursor-pointer"
+              >
+                <AgroLogo size="footer" />
+              </button>
               <p className="text-sm font-semibold text-[#1B4332]">{tFooter.consultancyTitle}</p>
               <p className="text-xs text-[#6F3E2C] font-medium">{tFooter.consultancySubtitle}</p>
             </div>
@@ -180,7 +201,7 @@ export default function App() {
 
               <div className="max-w-sm">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-                  Normas de Referência
+                  {tFooter.referenceStandardsTitle}
                 </p>
                 <p className="mt-3 text-xs text-[#1F2937]/75 leading-relaxed">
                   {tFooter.disclaimer}
@@ -189,10 +210,16 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pt-6 space-y-2.5 text-xs text-[#1F2937]/65">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+          <div className="pt-6 space-y-3 text-xs text-[#1F2937]/65">
+            <div
+              data-testid="footer-legal-disclaimer"
+              className="rounded-xl border border-[#1B4332]/15 bg-[#F9F8F6] px-4 py-3.5 text-xs text-[#1F2937]/85 leading-relaxed"
+            >
+              <p>{tFooter.legalDisclaimer}</p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1">
               <p>© 2026 AgroCertifica — {tFooter.consultancyTitle}</p>
-              <p>PT · EN · FR · DE · ES</p>
+              <p>PT · EN · FR · DE · ES · IT</p>
             </div>
             <p
               data-testid="footer-research-note"
@@ -204,22 +231,23 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Discreet Floating "Falar com Consultor" Button */}
+      {/* Discreet Floating "Falar com Consultor" Button (localized per active language) */}
       {!consultModalOpen && (
         <button
           type="button"
           data-testid="floating-consult-btn"
           onClick={() => setConsultModalOpen(true)}
-          aria-label="Falar com Consultor"
+          aria-label={tConsult.floatingBtn}
           className="no-print fixed bottom-20 right-3 sm:right-5 md:bottom-5 md:right-6 z-40 inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 min-h-[44px] rounded-full bg-[#1B4332] hover:bg-[#143326] text-white text-xs sm:text-sm font-semibold shadow-lg border border-[#D97706]/50 transition-colors cursor-pointer"
         >
           <MessageSquareText className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
-          <span className="sm:hidden">Consultor</span>
-          <span className="hidden sm:inline">Falar com Consultor</span>
+          <span className="sm:hidden">{tConsult.floatingBtnShort}</span>
+          <span className="hidden sm:inline">{tConsult.floatingBtn}</span>
         </button>
       )}
 
       <ConsultationModal
+        locale={locale}
         isOpen={consultModalOpen}
         onClose={() => setConsultModalOpen(false)}
         contextData={{
@@ -234,6 +262,7 @@ export default function App() {
         activeSection={activeTab}
         onNavigate={handleNavigateTab}
       />
-    </div>
+      </div>
+    </LocaleProvider>
   );
 }

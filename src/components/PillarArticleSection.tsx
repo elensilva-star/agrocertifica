@@ -13,13 +13,7 @@ import {
   TreeDeciduous,
   Users,
 } from 'lucide-react';
-import {
-  BR_VS_EU_COMPARISON,
-  BRAZIL_LAWS,
-  EU_LAWS,
-  PROFILE_CHAPTER_TIPS,
-  VOLUNTARY_STANDARDS,
-} from '../data/euCoffeeArticleData';
+import { ARTICLE_CONTENT_BY_LOCALE } from '../i18n/articleDataI18n';
 import { TRANSLATIONS, type Locale, type ProducerProfileId } from '../i18n/translations';
 import { EditorialImage } from './EditorialImage';
 import type { NavSectionId } from './HeaderNav';
@@ -37,9 +31,10 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
   onNavigateTab,
 }) => {
   const t = TRANSLATIONS[locale].article;
+  const article = ARTICLE_CONTENT_BY_LOCALE[locale];
   const profileInfo = TRANSLATIONS[locale].profiles.items[selectedProfile];
   const tipPrefix = TRANSLATIONS[locale].profiles.tipPrefix;
-  const tips = PROFILE_CHAPTER_TIPS[selectedProfile];
+  const tips = article.profileTips[selectedProfile];
 
   const scrollToChapter = (id: string) => {
     const el = document.getElementById(id);
@@ -91,16 +86,19 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
         <article id="cap-1" className="scroll-mt-24 mt-12">
           <div className="max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-              Capítulo 01 · Origem &amp; Despacho Aduaneiro
+              {article.c1.kicker}
             </p>
             <h2 className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332] text-balance">
-              Legislação Cafeeira e Exportadora no Brasil
+              {article.c1.title}
             </h2>
             <p className="mt-3 text-base text-[#1F2937]/85 leading-relaxed">
-              Antes de embarcar um contêiner no Porto de Santos, Paranaguá ou Vitória, o café precisa estar regularizado sob as normas físicas do MAPA, ambientalmente mapeado no{' '}
-              <InfoTooltip glossaryKey="car" inlineText="CAR" />, em conformidade trabalhista (NR-31) e habilitado via{' '}
-              <InfoTooltip glossaryKey="ephyto" inlineText="ePhyto" /> e{' '}
-              <InfoTooltip glossaryKey="due" inlineText="DU-E no Siscomex" />.
+              {article.c1.introBeforeCar}{' '}
+              <InfoTooltip glossaryKey="car" inlineText={article.c1.carInline} />
+              {article.c1.introBetweenCarEphyto}{' '}
+              <InfoTooltip glossaryKey="ephyto" inlineText={article.c1.ephytoInline} />{' '}
+              {article.c1.introBetweenEphytoDue}{' '}
+              <InfoTooltip glossaryKey="due" inlineText={article.c1.dueInline} />
+              {article.c1.introAfterDue}
             </p>
           </div>
 
@@ -119,7 +117,7 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
           </div>
 
           <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {BRAZIL_LAWS.map((law) => (
+            {article.c1.laws.map((law) => (
               <div
                 key={law.code}
                 className="bg-white rounded-xl border border-[#1F2937]/12 p-5 flex flex-col justify-between"
@@ -147,52 +145,57 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-7">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-                Capítulo 02 · Regulamentação Europeia de Importação
+                {article.c2.kicker}
               </p>
               <h2 className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332] text-balance">
-                Exigências da União Europeia: EUDR, Ocratoxina A, LMR e TRACES
+                {article.c2.title}
               </h2>
               <p className="mt-3 text-base text-[#1F2937]/85 leading-relaxed">
-                O mercado europeu impõe barreiras regulatórias diretas na fronteira. O destaque central é o{' '}
-                <InfoTooltip glossaryKey="eudr" inlineText="EUDR (Reg. UE 2023/1115)" />, que exige comprovação de desmatamento zero pós-<strong>31/12/2020</strong> e registro no{' '}
-                <InfoTooltip glossaryKey="traces" inlineText="Sistema TRACES" />, além dos tetos rigorosos de{' '}
-                <InfoTooltip glossaryKey="ota" inlineText="Ocratoxina A (OTA)" /> e{' '}
-                <InfoTooltip glossaryKey="lmr" inlineText="LMR de pesticidas" />.
+                {article.c2.introBeforeEudr}{' '}
+                <InfoTooltip glossaryKey="eudr" inlineText={article.c2.eudrInline} />
+                {article.c2.introAfterEudrBeforeDate}
+                <strong>{article.c2.cutoffDateBold}</strong> {article.c2.introBeforeTraces}{' '}
+                <InfoTooltip glossaryKey="traces" inlineText={article.c2.tracesInline} />
+                {article.c2.introBeforeOta}{' '}
+                <InfoTooltip glossaryKey="ota" inlineText={article.c2.otaInline} />{' '}
+                {article.c2.introBeforeLmr}{' '}
+                <InfoTooltip glossaryKey="lmr" inlineText={article.c2.lmrInline} />
+                {article.c2.introAfterLmr}
               </p>
 
               {/* EUDR Geolocation & Deadlines Highlight Card */}
               <div className="mt-6 bg-white rounded-xl border border-[#1F2937]/12 p-5 sm:p-6">
                 <h3 className="font-serif text-lg font-bold text-[#1B4332] flex items-center gap-2">
                   <MapPin className="w-5 h-5 text-[#D97706] shrink-0" aria-hidden="true" />
-                  <span>Regras de Coordenadas GPS e Prazos do EUDR</span>
+                  <span>{article.c2.gpsCardTitle}</span>
                 </h3>
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                   <div className="p-4 rounded-lg bg-[#F9F8F6] border border-[#1F2937]/10">
-                    <p className="text-xs font-bold text-[#6F3E2C]">Áreas até 4 hectares (≤ 4 ha)</p>
-                    <p className="mt-1 font-semibold text-[#1B4332]">Ponto Único de GPS</p>
+                    <p className="text-xs font-bold text-[#6F3E2C]">{article.c2.gpsSmallTitle}</p>
+                    <p className="mt-1 font-semibold text-[#1B4332]">{article.c2.gpsSmallHeadline}</p>
                     <p className="mt-1 text-xs text-[#1F2937]/80 leading-relaxed">
-                      Basta fornecer 1 coordenada (latitude e longitude com 6 casas decimais) situada no interior do talhão de café.
+                      {article.c2.gpsSmallBody}
                     </p>
                   </div>
                   <div className="p-4 rounded-lg bg-[#F9F8F6] border border-[#1F2937]/10">
-                    <p className="text-xs font-bold text-[#6F3E2C]">Áreas acima de 4 hectares (&gt; 4 ha)</p>
-                    <p className="mt-1 font-semibold text-[#1B4332]">Polígono Completo (GeoJSON)</p>
+                    <p className="text-xs font-bold text-[#6F3E2C]">{article.c2.gpsLargeTitle}</p>
+                    <p className="mt-1 font-semibold text-[#1B4332]">{article.c2.gpsLargeHeadline}</p>
                     <p className="mt-1 text-xs text-[#1F2937]/80 leading-relaxed">
-                      Obrigatório contorno perimetral fechado em coordenadas geográficas (WGS 84) delimitando toda a lavoura.
+                      {article.c2.gpsLargeBody}
                     </p>
                   </div>
                 </div>
                 <dl className="mt-4 pt-4 border-t border-[#1F2937]/10 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <dt className="text-[#1F2937]/70">Médias e Grandes Operadoras UE</dt>
+                    <dt className="text-[#1F2937]/70">{article.c2.deadlineLargeLabel}</dt>
                     <dd className="mt-0.5 font-bold text-[#1B4332] tabular-nums">
-                      Prazo oficial: 30 de dezembro de 2026
+                      {article.c2.deadlineLargeValue}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[#1F2937]/70">Micro e Pequenas Empresas</dt>
+                    <dt className="text-[#1F2937]/70">{article.c2.deadlineSmallLabel}</dt>
                     <dd className="mt-0.5 font-bold text-[#1B4332] tabular-nums">
-                      Prazo oficial: 30 de junho de 2027
+                      {article.c2.deadlineSmallValue}
                     </dd>
                   </div>
                 </dl>
@@ -202,8 +205,8 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
             <div className="lg:col-span-5">
               <EditorialImage
                 src="/src/assets/images/coffee_cupping_lab_1796233652719.jpg"
-                alt="Laboratório técnico de análise física e umidade de café para exportação europeia"
-                caption="Fig. 2 — Controle de umidade (11–12%) e análises acreditadas ISO/IEC 17025 garantem conformidade com Ocratoxina A (≤ 3,0 µg/kg) e LMR europeu."
+                alt={article.c2.fig2Alt}
+                caption={article.c2.fig2Caption}
               />
             </div>
           </div>
@@ -222,7 +225,7 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
           </div>
 
           <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-5">
-            {EU_LAWS.map((law) => (
+            {article.c2.laws.map((law) => (
               <div
                 key={law.code}
                 className="bg-white rounded-xl border border-[#1F2937]/12 p-5 flex flex-col justify-between"
@@ -249,7 +252,7 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
         <div className="mt-12 rounded-xl bg-[#1B4332] text-white p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-              Ferramentas Práticas AgroCertifica
+              {article.midCtaKicker}
             </p>
             <h3 className="mt-1.5 font-serif text-xl sm:text-2xl font-bold text-white leading-snug">
               {t.ctaMidTitle}
@@ -281,14 +284,14 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
         <article id="cap-3" className="scroll-mt-24 mt-14 pt-12 border-t border-[#1F2937]/10">
           <div className="max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-              Capítulo 03 · Lacunas Regulatórias Críticas
+              {article.c3.kicker}
             </p>
             <h2 className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332] text-balance flex items-center gap-2.5">
               <Scale className="w-6 h-6 text-[#6F3E2C] shrink-0 hidden sm:inline" aria-hidden="true" />
-              <span>Comparativo: Mercado Interno Brasileiro vs. União Europeia</span>
+              <span>{article.c3.title}</span>
             </h2>
             <p className="mt-3 text-base text-[#1F2937]/85 leading-relaxed">
-              Um lote perfeitamente legal para venda no mercado interno brasileiro pode ser barrado na alfândega europeia. Veja ponto a ponto o que a Europa exige além da norma nacional.
+              {article.c3.intro}
             </p>
           </div>
 
@@ -310,14 +313,14 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#F9F8F6] border-b border-[#1F2937]/12 text-xs font-semibold text-[#6F3E2C] uppercase tracking-wider">
-                    <th className="py-3.5 px-5">Critério Técnico</th>
-                    <th className="py-3.5 px-5">Exigência no Mercado Interno (Brasil)</th>
-                    <th className="py-3.5 px-5">Exigência na União Europeia (Exportação)</th>
-                    <th className="py-3.5 px-5">Risco de Não Conformidade</th>
+                    <th className="py-3.5 px-5">{article.c3.colTopic}</th>
+                    <th className="py-3.5 px-5">{article.c3.colBr}</th>
+                    <th className="py-3.5 px-5">{article.c3.colEu}</th>
+                    <th className="py-3.5 px-5">{article.c3.colRisk}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1F2937]/10 text-sm">
-                  {BR_VS_EU_COMPARISON.map((row) => (
+                  {article.c3.rows.map((row) => (
                     <tr key={row.topic} className="hover:bg-[#F9F8F6]/70 transition-colors align-top">
                       <td className="py-4 px-5 font-semibold text-[#1B4332]">{row.topic}</td>
                       <td className="py-4 px-5 text-[#1F2937]/80">{row.brazilDomestic}</td>
@@ -337,15 +340,17 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
         <article id="cap-4" className="scroll-mt-24 mt-14 pt-12 border-t border-[#1F2937]/10">
           <div className="max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-              Capítulo 04 · Selos de Mercado &amp; Regra Orgânica
+              {article.c4.kicker}
             </p>
             <h2 className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1B4332] text-balance">
-              Certificações Voluntárias (4C, Rainforest, Fairtrade) e Produção Orgânica
+              {article.c4.title}
             </h2>
             <p className="mt-3 text-base text-[#1F2937]/85 leading-relaxed">
-              Além dos requisitos legais obrigatórios, selos privados agregam prêmios comerciais e facilitam a diligência prévia EUDR. Na produção orgânica, porém, é vital compreender a diferença entre a{' '}
-              <InfoTooltip glossaryKey="sisorg" inlineText="Lei 10.831/2003 (SisOrg)" /> e o{' '}
-              <InfoTooltip glossaryKey="coi" inlineText="COI europeu" />.
+              {article.c4.introBeforeSisorg}{' '}
+              <InfoTooltip glossaryKey="sisorg" inlineText={article.c4.sisorgInline} />{' '}
+              {article.c4.introBetweenSisorgCoi}{' '}
+              <InfoTooltip glossaryKey="coi" inlineText={article.c4.coiInline} />
+              {article.c4.introAfterCoi}
             </p>
           </div>
 
@@ -363,7 +368,7 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
           </div>
 
           <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5">
-            {VOLUNTARY_STANDARDS.map((std) => (
+            {article.c4.standards.map((std) => (
               <div
                 key={std.name}
                 className="bg-white rounded-xl border border-[#1F2937]/12 p-5 sm:p-6 flex flex-col justify-between"
@@ -385,28 +390,30 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
             <div className="lg:col-span-7 space-y-4">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6F3E2C]">
                 <Sprout className="w-4 h-4 text-[#15803D] shrink-0" aria-hidden="true" />
-                <span>Produção Orgânica Brasil vs. União Europeia</span>
+                <span>{article.c4.organicKicker}</span>
               </div>
               <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#1B4332]">
-                Ausência de Equivalência: SisOrg (Lei 10.831/2003) vs. Reg. (UE) 2018/848
+                {article.c4.organicTitle}
               </h3>
               <ul className="space-y-3 text-sm text-[#1F2937]/85 leading-relaxed">
                 <li className="flex items-start gap-2.5">
                   <Globe2 className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    <strong>Sem acordo de equivalência Brasil–UE:</strong> O selo brasileiro (SisOrg) permite venda orgânica apenas no Brasil. Para exportar à Europa como orgânico, a propriedade precisa de auditoria direta no padrão <strong>Regulamento (UE) 2018/848</strong>.
+                    <strong>{article.c4.organicBullet1Lead}</strong> {article.c4.organicBullet1Body}{' '}
+                    <strong>{article.c4.organicBullet1Bold}</strong>.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <FileCheck2 className="w-5 h-5 text-[#1B4332] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    <strong>COI Obrigatório no TRACES:</strong> Todo embarque orgânico exige a emissão eletrônica do <em>Certificate of Inspection (COI)</em> pela certificadora no portal TRACES antes da saída do navio.
+                    <strong>{article.c4.organicBullet2Lead}</strong> {article.c4.organicBullet2Body}
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    <strong>Período de Conversão (2 a 3 anos):</strong> Lavouras perenes de café exigem até <strong>36 meses (3 anos)</strong> de manejo livre de insumos sintéticos proibidos (ou 24 meses conforme histórico documental auditado) antes da colheita do primeiro lote orgânico certificado.
+                    <strong>{article.c4.organicBullet3Lead}</strong> {article.c4.organicBullet3Body}{' '}
+                    <strong>{article.c4.organicBullet3Bold}</strong> {article.c4.organicBullet3End}
                   </span>
                 </li>
               </ul>
@@ -415,8 +422,8 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
             <div className="lg:col-span-5">
               <EditorialImage
                 src="/src/assets/images/coffee_cooperativa_field_1796233653362.jpg"
-                alt="Agrônoma e produtor cooperado avaliando lavoura de café"
-                caption="Fig. 3 — Inspeção técnica de transição orgânica e preparação documental para certificação conjunta Fairtrade + Reg. (UE) 2018/848."
+                alt={article.c4.fig3Alt}
+                caption={article.c4.fig3Caption}
               />
             </div>
           </div>
@@ -431,28 +438,31 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#15803D]">
                   <TreeDeciduous className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Inovação Tecnológica &amp; Resiliência Climática</span>
+                  <span>{article.c4.climateKicker}</span>
                 </div>
                 <h3 className="font-serif text-xl font-bold text-[#1B4332] leading-snug">
-                  Sistemas Agroflorestais, Solo Vivo e Adaptação Climática
+                  {article.c4.climateTitle}
                 </h3>
                 <p className="text-sm text-[#1F2937]/85 leading-relaxed">
-                  Além da substituição de insumos sintéticos exigida pelo selo orgânico, a cafeicultura de baixo impacto no Brasil avança com estratégias agronômicas de alta resiliência contra extremos térmicos e hídricos:
+                  {article.c4.climateIntro}
                 </p>
                 <ul className="space-y-2.5 text-sm text-[#1F2937]/85 leading-relaxed">
                   <li>
-                    <strong className="text-[#1B4332]">Sistemas Agroflorestais (Café Sombreado):</strong> consórcio planejado com espécies arbóreas nativas ou frutíferas para atenuar picos de calor foliar, reduzir a evapotranspiração e elevar a biodiversidade funcional.
+                    <strong className="text-[#1B4332]">{article.c4.climateB1Lead}</strong>{' '}
+                    {article.c4.climateB1Body}
                   </li>
                   <li>
-                    <strong className="text-[#1B4332]">Regeneração da Saúde do Solo:</strong> uso contínuo de bioinsumos microbiológicos, compostagem da palha/casca de café e manejo de plantas de cobertura vegetal nas entrelinhas para sequestro de carbono e retenção de umidade.
+                    <strong className="text-[#1B4332]">{article.c4.climateB2Lead}</strong>{' '}
+                    {article.c4.climateB2Body}
                   </li>
                   <li>
-                    <strong className="text-[#1B4332]">Adaptação às Mudanças Climáticas:</strong> proteção de nascentes, curva de nível e monitoramento agrometeorológico visando estabilizar produtividade e qualidade de bebida frente a veranicos prolongados.
+                    <strong className="text-[#1B4332]">{article.c4.climateB3Lead}</strong>{' '}
+                    {article.c4.climateB3Body}
                   </li>
                 </ul>
               </div>
               <p className="pt-3 border-t border-[#1F2937]/10 text-xs font-medium text-[#15803D]">
-                Referência técnica alinhada às diretrizes da FAO para resiliência climática em cafezais de montanha e agricultura tropical sustentável.
+                {article.c4.climateFooter}
               </p>
             </div>
 
@@ -464,37 +474,37 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6F3E2C]">
                   <HeartHandshake className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
-                  <span>Inclusão Socioeconômica &amp; Grupos Vulneráveis</span>
+                  <span>{article.c4.socialKicker}</span>
                 </div>
                 <h3 className="font-serif text-xl font-bold text-[#1B4332] leading-snug">
-                  Inclusão Social e Trabalho Digno na Cafeicultura
+                  {article.c4.socialTitle}
                 </h3>
                 <p className="text-sm text-[#1F2937]/85 leading-relaxed">
-                  A sustentabilidade social na exportação para a União Europeia vai além do cumprimento mínimo da <strong>NR-31</strong> e envolve estruturar oportunidades equitativas em toda a base produtiva:
+                  {article.c4.socialIntro}
                 </p>
                 <ul className="space-y-2.5 text-sm text-[#1F2937]/85 leading-relaxed">
                   <li className="flex items-start gap-2">
                     <Users className="w-4 h-4 text-[#1B4332] shrink-0 mt-1" aria-hidden="true" />
                     <span>
-                      <strong>Agricultura Familiar, Mulheres e Jovens:</strong> políticas de assistência técnica inclusiva para <strong>mulheres cafeicultoras</strong> (acesso a crédito e titularidade de lotes), estímulo à <strong>sucessão familiar jovem</strong> com tecnologia rural e fortalecimento de pequenos agricultores familiares.
+                      <strong>{article.c4.socialB1Lead}</strong> {article.c4.socialB1Body}
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-1" aria-hidden="true" />
                     <span>
-                      <strong>Trabalhadores Sazonais da Colheita:</strong> garantia de recrutamento justo, registro formal, alojamentos dignos, água potável e proteção contra jornadas abusivas para safristas migrantes ou temporários.
+                      <strong>{article.c4.socialB2Lead}</strong> {article.c4.socialB2Body}
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Compass className="w-4 h-4 text-[#D97706] shrink-0 mt-1" aria-hidden="true" />
                     <span>
-                      <strong>Governança Cooperativa &amp; Prêmio Fairtrade:</strong> destinação democrática dos fundos do Prêmio Social (assembleias gerais) para infraestrutura comunitária, capacitação de gênero/juventude e melhoria de segurança no trabalho.
+                      <strong>{article.c4.socialB3Lead}</strong> {article.c4.socialB3Body}
                     </span>
                   </li>
                 </ul>
               </div>
               <p className="pt-3 border-t border-[#1F2937]/10 text-xs font-medium text-[#6F3E2C]">
-                Convergente com os programas de Trabalho Decente e Recrutamento Justo da Organização Internacional do Trabalho (OIT / Vision Zero Fund).
+                {article.c4.socialFooter}
               </p>
             </div>
           </div>
@@ -507,35 +517,35 @@ export const PillarArticleSection: React.FC<PillarArticleSectionProps> = ({
             <div className="max-w-3xl space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6F3E2C]">
                 <BookOpenCheck className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
-                <span>Análise Baseada em Evidências · Banco Mundial, OIT &amp; Cadeias Globais de Valor</span>
+                <span>{article.c4.criticalKicker}</span>
               </div>
               <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#1B4332] text-balance">
-                Visão Crítica: Eficácia, Limitações e Desigualdades nas Cadeias do Café
+                {article.c4.criticalTitle}
               </h3>
               <p className="text-sm sm:text-base text-[#1F2937]/85 leading-relaxed">
-                Embora certificações como <strong>Fairtrade</strong> e <strong>Rainforest Alliance</strong> promovam boas práticas agronômicas, governança democrática e mecanismos de proteção de preço mínimo, estudos econômicos independentes (Banco Mundial, OIT e pesquisas sobre cadeias globais de valor) apontam limites estruturais importantes que produtores e cooperativas precisam considerar:
+                {article.c4.criticalIntro}
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div className="p-5 rounded-xl bg-[#F9F8F6] border border-[#1F2937]/10 space-y-2">
-                <p className="text-xs font-bold text-[#6F3E2C]">01 · Impactos Regionais Desiguais</p>
+                <p className="text-xs font-bold text-[#6F3E2C]">{article.c4.critical1Title}</p>
                 <p className="text-sm text-[#1F2937]/85 leading-relaxed">
-                  Os benefícios líquidos da certificação variam fortemente entre regiões produtoras. Fazendas com maior escala, logística portuária próxima e assistência técnica consolidada capturam retornos mais rápidos do que regiões isoladas ou de baixa produtividade média.
+                  {article.c4.critical1Body}
                 </p>
               </div>
 
               <div className="p-5 rounded-xl bg-[#F9F8F6] border border-[#1F2937]/10 space-y-2">
-                <p className="text-xs font-bold text-[#B45309]">02 · Risco de Exclusão de Pequenos Produtores</p>
+                <p className="text-xs font-bold text-[#B45309]">{article.c4.critical2Title}</p>
                 <p className="text-sm text-[#1F2937]/85 leading-relaxed">
-                  Altos custos anuais de auditoria, laudos laboratoriais ISO 17025 e exigências digitais do <strong>EUDR</strong> (polígonos GeoJSON e registro TRACES) podem atuar como barreiras técnicas e excluir pequenos agricultores que operam fora de cooperativas organizadas.
+                  {article.c4.critical2Body}
                 </p>
               </div>
 
               <div className="p-5 rounded-xl bg-[#F9F8F6] border border-[#1F2937]/10 space-y-2">
-                <p className="text-xs font-bold text-[#1B4332]">03 · Concentração de Valor na Ponta Consumidora</p>
+                <p className="text-xs font-bold text-[#1B4332]">{article.c4.critical3Title}</p>
                 <p className="text-sm text-[#1F2937]/85 leading-relaxed">
-                  Mesmo com diferenciais de sustentabilidade e prêmio social pagos ao grão verde na origem, estudos de cadeias globais de valor demonstram que a maior parcela da margem financeira ainda permanece concentrada nas etapas de <strong>torrefação, marca e varejo internacional</strong> nos países importadores.
+                  {article.c4.critical3Body}
                 </p>
               </div>
             </div>

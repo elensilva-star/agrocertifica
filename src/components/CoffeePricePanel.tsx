@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowDownRight, Calculator, ExternalLink } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDownRight, Calculator, ExternalLink, RotateCcw } from 'lucide-react';
+import { CALC_I18N } from '../i18n/simulatorAndCalcI18n';
+import type { Locale } from '../i18n/translations';
 import { formatBRL, formatUSD } from '../utils/fairTradeMath';
 import {
   COFFEE_TYPES_META,
@@ -9,6 +11,8 @@ import {
 } from '../utils/roiCalculator';
 
 interface CoffeePricePanelProps {
+  locale?: Locale;
+  resetSignal?: number;
   coffeeType: CoffeeTypeId;
   onChangeCoffeeType: (type: CoffeeTypeId) => void;
   baseBagPriceBrl: number;
@@ -17,25 +21,9 @@ interface CoffeePricePanelProps {
   eurBrl: number;
 }
 
-const REFERENCE_LINKS = [
-  {
-    title: 'Indicador do Café Arábica e Robusta',
-    source: 'CEPEA / ESALQ-USP',
-    url: 'https://www.cepea.esalq.usp.br/br/indicador/cafe.aspx',
-  },
-  {
-    title: 'Preços Mínimos e Custos Agropecuários',
-    source: 'CONAB',
-    url: 'https://www.gov.br/conab/pt-br/atuacao/informacoes-agropecuarias/precos-minimos',
-  },
-  {
-    title: 'Preços Indicativos Mundiais',
-    source: 'Organização Internacional do Café (ICO)',
-    url: 'https://www.ico.org/coffee_prices.asp',
-  },
-];
-
 export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
+  locale = 'pt',
+  resetSignal = 0,
   coffeeType,
   onChangeCoffeeType,
   baseBagPriceBrl,
@@ -46,6 +34,34 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
   const [nyCentsPerLb, setNyCentsPerLb] = useState<number>(225);
   const [differentialUsdPerBag, setDifferentialUsdPerBag] = useState<number>(-15);
   const [appliedFeedback, setAppliedFeedback] = useState<boolean>(false);
+
+  const t = CALC_I18N[locale].coffeePrice;
+  const coffeeNames = CALC_I18N[locale].coffeeTypes;
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      setNyCentsPerLb(0);
+      setDifferentialUsdPerBag(0);
+    }
+  }, [resetSignal]);
+
+  const referenceLinks = [
+    {
+      title: t.cepeaLinkTitle,
+      source: 'CEPEA / ESALQ-USP',
+      url: 'https://www.cepea.esalq.usp.br/br/indicador/cafe.aspx',
+    },
+    {
+      title: t.conabLinkTitle,
+      source: 'CONAB',
+      url: 'https://www.gov.br/conab/pt-br/atuacao/informacoes-agropecuarias/precos-minimos',
+    },
+    {
+      title: t.icoLinkTitle,
+      source: t.icoSourceName,
+      url: 'https://www.ico.org/coffee_prices.asp',
+    },
+  ];
 
   const nyConversion = useMemo(
     () =>
@@ -58,10 +74,17 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
     [nyCentsPerLb, differentialUsdPerBag, usdBrl, eurBrl],
   );
 
+  const defaultPriceBrl = COFFEE_TYPES_META[coffeeType].defaultPriceBrl;
+  const isDefaultPrice = Math.abs(baseBagPriceBrl - defaultPriceBrl) < 0.01;
+
   const handleApplyNyToSimulation = () => {
     onChangeBaseBagPriceBrl(Math.round(nyConversion.netBrlPerBag));
     setAppliedFeedback(true);
     setTimeout(() => setAppliedFeedback(false), 1800);
+  };
+
+  const handleRestoreDefaultPrice = () => {
+    onChangeBaseBagPriceBrl(defaultPriceBrl);
   };
 
   return (
@@ -69,18 +92,18 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#6F3E2C]">
-            Referência de Mercado · CEPEA / CONAB / Bolsa de NY
+            {t.kicker}
           </p>
           <h3 className="mt-1 font-serif text-lg sm:text-xl font-bold text-[#1B4332]">
-            Formação de Preço da Saca (60 kg)
+            {t.title}
           </h3>
         </div>
 
         {/* Official External Quote Links */}
         <div className="flex flex-wrap gap-2">
-          {REFERENCE_LINKS.map((link) => (
+          {referenceLinks.map((link) => (
             <a
-              key={link.source}
+              key={link.url}
               href={link.url}
               target="_blank"
               rel="noopener noreferrer"
@@ -99,7 +122,7 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
         <div className="lg:col-span-5 space-y-4">
           <div>
             <span className="block text-xs font-semibold text-[#1F2937] mb-1.5">
-              Espécie / Tipo de Café
+              {t.speciesLabel}
             </span>
             <div className="grid grid-cols-2 gap-2.5">
               {(['arabica', 'robusta'] as CoffeeTypeId[]).map((id) => {
@@ -117,7 +140,7 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
                         : 'bg-[#F9F8F6] text-[#1F2937] border-[#1F2937]/15 hover:border-[#1B4332]/45'
                     }`}
                   >
-                    {COFFEE_TYPES_META[id].label}
+                    {coffeeNames[id]}
                   </button>
                 );
               })}
@@ -126,22 +149,55 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
 
           <div className="p-4 rounded-lg bg-[#F9F8F6] border border-[#1F2937]/10">
             <label htmlFor="base-bag-price-brl" className="block text-xs font-semibold text-[#6F3E2C]">
-              Preço Base Convencional na Simulação (R$/saca 60 kg)
+              {t.basePriceLabel}
             </label>
-            <input
-              id="base-bag-price-brl"
-              data-testid="base-bag-price-input"
-              type="number"
-              min={200}
-              max={10000}
-              step={10}
-              value={baseBagPriceBrl}
-              onChange={(e) => onChangeBaseBagPriceBrl(Math.max(100, Number(e.target.value) || 100))}
-              className="mt-1.5 w-full min-h-[44px] px-3.5 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-lg font-bold text-[#1B4332] tabular-nums"
-            />
-            <p className="mt-1.5 text-xs text-[#1F2937]/75 tabular-nums">
-              Equivalente PTAX: <strong>{formatUSD(baseBagPriceBrl / usdBrl)}</strong>/saca ·{' '}
-              <strong>{formatEUR(baseBagPriceBrl / eurBrl)}</strong>/saca
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <input
+                id="base-bag-price-brl"
+                data-testid="base-bag-price-input"
+                type="number"
+                min={0}
+                max={10000}
+                step={10}
+                placeholder="0"
+                value={baseBagPriceBrl === 0 ? '' : baseBagPriceBrl}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  onChangeBaseBagPriceBrl(raw === '' ? 0 : Math.max(0, Number(raw) || 0));
+                }}
+                className="w-full sm:w-32 shrink-0 min-h-[44px] px-3.5 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-lg font-bold text-[#1B4332] tabular-nums"
+              />
+
+              <a
+                href="https://www.cepea.esalq.usp.br/br/indicador/cafe.aspx"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="cepea-daily-quote-link"
+                title={t.viewCepeaTitle}
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg border border-[#1B4332]/25 bg-white hover:border-[#1B4332] text-xs font-semibold text-[#1B4332] whitespace-nowrap transition-colors"
+              >
+                <span>{t.viewCepeaBtn}</span>
+                <ExternalLink className="w-3.5 h-3.5 text-[#D97706] shrink-0" aria-hidden="true" />
+              </a>
+
+              <button
+                type="button"
+                data-testid="restore-base-price-btn"
+                onClick={handleRestoreDefaultPrice}
+                disabled={isDefaultPrice}
+                title={`${t.restoreDefaultTitle} (${formatBRL(defaultPriceBrl, 0, locale)})`}
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg border border-[#1F2937]/20 bg-white hover:bg-[#1B4332] hover:text-white text-xs font-semibold text-[#1F2937] whitespace-nowrap transition-colors cursor-pointer disabled:opacity-45 disabled:hover:bg-white disabled:hover:text-[#1F2937] disabled:cursor-not-allowed"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t.restoreDefaultBtn}</span>
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-[#1F2937]/75 tabular-nums">
+              {t.ptaxEquivPrefix}{' '}
+              <strong>{formatUSD(baseBagPriceBrl / usdBrl, 2, locale)}</strong>
+              {t.perBag} · <strong>{formatEUR(baseBagPriceBrl / eurBrl, 2, locale)}</strong>
+              {t.perBag} · {t.defaultRefLabel}{' '}
+              <strong>{formatBRL(defaultPriceBrl, 0, locale)}</strong>
             </p>
           </div>
         </div>
@@ -151,34 +207,39 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs sm:text-sm font-bold text-[#1B4332] flex items-center gap-2">
               <Calculator className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
-              <span>Converter Cotação Internacional (Bolsa de NY ¢/lb → R$/saca)</span>
+              <span>{t.nyTitle}</span>
             </p>
             <span className="text-[11px] font-medium text-[#1F2937]/70 tabular-nums">
-              Fórmula: (¢/lb ÷ 100 × 132,276 + dif.) × PTAX
+              {t.nyFormula}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label htmlFor="ny-cents-input" className="block text-xs font-semibold text-[#1F2937]">
-                Cotação NY &ldquo;C&rdquo; (¢/lb — centavos de dólar)
+                {t.nyCentsLabel}
               </label>
               <input
                 id="ny-cents-input"
                 data-testid="ny-cents-input"
                 type="number"
-                min={50}
+                min={0}
                 max={600}
                 step={5}
-                value={nyCentsPerLb}
-                onChange={(e) => setNyCentsPerLb(Math.max(0, Number(e.target.value) || 0))}
+                placeholder="0"
+                value={nyCentsPerLb === 0 ? '' : nyCentsPerLb}
+                onChange={(e) =>
+                  setNyCentsPerLb(
+                    e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0),
+                  )
+                }
                 className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
               />
             </div>
 
             <div>
               <label htmlFor="ny-diff-input" className="block text-xs font-semibold text-[#1F2937]">
-                Diferencial / Deságio (US$/saca)
+                {t.nyDiffLabel}
               </label>
               <input
                 id="ny-diff-input"
@@ -187,8 +248,13 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
                 min={-150}
                 max={250}
                 step={1}
-                value={differentialUsdPerBag}
-                onChange={(e) => setDifferentialUsdPerBag(Number(e.target.value) || 0)}
+                placeholder="0"
+                value={differentialUsdPerBag === 0 ? '' : differentialUsdPerBag}
+                onChange={(e) =>
+                  setDifferentialUsdPerBag(
+                    e.target.value === '' ? 0 : Number(e.target.value) || 0,
+                  )
+                }
                 className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#1F2937]/20 bg-white text-sm font-bold text-[#1B4332] tabular-nums"
               />
             </div>
@@ -196,17 +262,19 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
 
           <div className="pt-2 border-t border-[#1F2937]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-0.5">
-              <p className="text-[11px] font-semibold text-[#6F3E2C]">
-                Valor Líquido Calculado da Saca (60 kg)
-              </p>
+              <p className="text-[11px] font-semibold text-[#6F3E2C]">{t.nyResultLabel}</p>
               <p
                 data-testid="ny-converted-brl"
                 className="text-lg font-bold text-[#1B4332] tabular-nums"
               >
-                {formatBRL(nyConversion.netBrlPerBag)}
+                {formatBRL(nyConversion.netBrlPerBag, 2, locale)}
               </p>
-              <p className="text-xs text-[#1F2937]/75 tabular-nums">
-                {formatUSD(nyConversion.netUsdPerBag)} · {formatEUR(nyConversion.netEurPerBag)}
+              <p
+                data-testid="ny-converted-eur"
+                className="text-xs text-[#1F2937]/75 tabular-nums"
+              >
+                {formatUSD(nyConversion.netUsdPerBag, 2, locale)} ·{' '}
+                {formatEUR(nyConversion.netEurPerBag, 2, locale)}
               </p>
             </div>
 
@@ -214,10 +282,11 @@ export const CoffeePricePanel: React.FC<CoffeePricePanelProps> = ({
               type="button"
               data-testid="apply-ny-price-btn"
               onClick={handleApplyNyToSimulation}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 cursor-pointer"
+              disabled={nyConversion.netBrlPerBag <= 0}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#D97706] hover:bg-[#B45309] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 cursor-pointer"
             >
               <ArrowDownRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{appliedFeedback ? 'Preço Aplicado!' : 'Aplicar na Simulação'}</span>
+              <span>{appliedFeedback ? t.appliedBtn : t.applyPriceBtn}</span>
             </button>
           </div>
         </div>

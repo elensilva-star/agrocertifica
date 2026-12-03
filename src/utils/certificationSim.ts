@@ -1,3 +1,6 @@
+import type { Locale } from '../i18n/translations';
+import { SIM_DIAGNOSTIC_I18N } from '../i18n/simDiagnosticI18n';
+
 export type OrganizationType = 'spo_coop' | 'spo_assoc' | 'hired_estate';
 
 export interface CertificationSimInput {
@@ -128,22 +131,39 @@ export function simulateCertification(input: CertificationSimInput): Certificati
   };
 }
 
-// --- Etapa 2: 6-Question Interactive Certification & EUDR Diagnostic Wizard ---
+// --- 6-Question Interactive Certification & EUDR Diagnostic Wizard ---
 
 export type WizardProfile = 'individual_family' | 'individual_hired' | 'cooperative';
 export type WizardArea = 'up_to_4ha' | '4_to_50ha' | 'over_50ha';
 export type WizardDeforestation = 'pre_2020' | 'post_2020';
+export type WizardGeoType = 'single_point' | 'polygon_geojson' | 'no_geo';
 export type WizardInputs = 'synthetic_mip' | 'organic_transition';
+export type WizardOrganicIntent = 'none' | 'transition_2_3y' | 'immediate_no_transition';
 export type WizardPostHarvest = 'complete' | 'partial' | 'basic_ground';
-export type WizardSalesChannel = 'via_coop' | 'trading' | 'direct_export';
+export type WizardSalesChannel = 'via_coop' | 'trading' | 'direct_export' | 'non_eu';
+export type WizardDesiredSeal = 'recommended' | 'fairtrade' | 'rainforest_4c' | 'organic_eu';
 
 export interface WizardAnswers {
   profile: WizardProfile;
   area: WizardArea;
   deforestation: WizardDeforestation;
+  geoType?: WizardGeoType;
   inputs: WizardInputs;
+  organicIntent?: WizardOrganicIntent;
   postHarvest: WizardPostHarvest;
   salesChannel: WizardSalesChannel;
+  desiredSeal?: WizardDesiredSeal;
+}
+
+export interface WizardConflict {
+  id:
+    | 'fairtrade_hired_estate'
+    | 'eudr_post2020_eu'
+    | 'organic_synthetic_immediate'
+    | 'eudr_area_over4ha_single_point';
+  title: string;
+  message: string;
+  affectedSteps: number[];
 }
 
 export type WizardAlertSeverity = 'critical' | 'warning' | 'success' | 'info';
@@ -169,32 +189,117 @@ export interface WizardDiagnosticResult {
   actionSteps: string[];
 }
 
-export function evaluateCertificationWizard(answers: WizardAnswers): WizardDiagnosticResult {
-  const eudrBlocked = answers.deforestation === 'post_2020';
-  const fairtradeBlocked = answers.profile === 'individual_hired';
-  const wantsOrganic = answers.inputs === 'organic_transition';
+export function isWizardComplete(answers: Partial<WizardAnswers>): answers is WizardAnswers {
+  return Boolean(
+    answers.profile &&
+      answers.area &&
+      answers.deforestation &&
+      answers.geoType &&
+      answers.inputs &&
+      answers.organicIntent &&
+      answers.postHarvest &&
+      answers.salesChannel &&
+      answers.desiredSeal,
+  );
+}
 
-  const eudrGeoRequirement =
-    answers.area === 'up_to_4ha'
-      ? 'Ponto único de GPS (1 coordenada lat/lon com 6 casas decimais) permitido pelo EUDR para talhões ≤ 4 ha.'
-      : 'Polígono perimetral completo obrigatório (formato GeoJSON WGS 84) delimitando cada talhão acima de 4 ha.';
+export function detectWizardConflicts(
+  answers: Partial<WizardAnswers>,
+  locale: Locale = 'pt',
+): WizardConflict[] {
+  const txt = SIM_DIAGNOSTIC_I18N[locale].conflicts;
+  const conflicts: WizardConflict[] = [];
+
+  // (a) Fazenda Individual Patronal + Fairtrade
+  if (answers.profile === 'individual_hired' && answers.desiredSeal === 'fairtrade') {
+    conflicts.push({
+      id: 'fairtrade_hired_estate',
+      title: txt.fairtradeHiredTitle,
+      message: txt.fairtradeHiredMsg,
+      affectedSteps: [1, 6],
+    });
+  }
+
+  // (b) Desmatamento pós-31/12/2020 + Exportação para União Europeia
+  const isEuChannel =
+    answers.salesChannel === 'via_coop' ||
+    answers.salesChannel === 'trading' ||
+    answers.salesChannel === 'direct_export';
+  if (answers.deforestation === 'post_2020' && isEuChannel) {
+    conflicts.push({
+      id: 'eudr_post2020_eu',
+      title: txt.eudrEuTitle,
+      message: txt.eudrEuMsg,
+      affectedSteps: [3, 6],
+    });
+  }
+
+  // (c) Defensivos químicos sintéticos + Certificação Orgânica imediata sem transição
+  if (
+    answers.inputs === 'synthetic_mip' &&
+    answers.organicIntent === 'immediate_no_transition'
+  ) {
+    conflicts.push({
+      id: 'organic_synthetic_immediate',
+      title: txt.organicImmediateTitle,
+      message: txt.organicImmediateMsg,
+      affectedSteps: [4],
+    });
+  }
+
+  // (d) Área > 4 ha + Apenas 1 ponto GPS central (exige polígono GeoJSON/KML)
+  if (
+    (answers.area === '4_to_50ha' || answers.area === 'over_50ha') &&
+    answers.geoType === 'single_point'
+  ) {
+    conflicts.push({
+      id: 'eudr_area_over4ha_single_point',
+      title: txt.areaOver4haPointTitle,
+      message: txt.areaOver4haPointMsg,
+      affectedSteps: [2, 3],
+    });
+  }
+
+  return conflicts;
+}
+
+export function evaluateCertificationWizard(
+  answers: WizardAnswers,
+  locale: Locale = 'pt',
+): WizardDiagnosticResult {
+  const txt = SIM_DIAGNOSTIC_I18N[locale];
+  const isNonEu = answers.salesChannel === 'non_eu';
+  const eudrBlocked = answers.deforestation === 'post_2020' && !isNonEu;
+  const fairtradeBlocked = answers.profile === 'individual_hired';
+  const wantsOrganic =
+    answers.inputs === 'organic_transition' ||
+    answers.organicIntent === 'transition_2_3y' ||
+    answers.desiredSeal === 'organic_eu';
+
+  const eudrGeoRequirement = answers.area === 'up_to_4ha' ? txt.geoSmall : txt.geoLarge;
 
   const alerts: WizardAlert[] = [];
 
-  if (eudrBlocked) {
+  if (isNonEu) {
+    alerts.push({
+      id: 'non-eu-channel',
+      severity: 'info',
+      title: txt.alerts.nonEuTitle,
+      message: txt.alerts.nonEuMsg,
+    });
+  } else if (eudrBlocked) {
     alerts.push({
       id: 'eudr-block',
       severity: 'critical',
-      title: 'Alerta Crítico de Bloqueio EUDR (Reg. UE 2023/1115)',
-      message:
-        'Café oriundo de áreas abertas ou desmatadas após 31/12/2020 é legalmente proibido na União Europeia, independentemente de possuir autorização ambiental no Brasil (CAR/ASV). Segregue imediatamente talhões consolidados antes de 2020 ou direcione esse lote para outros mercados.',
+      title: txt.alerts.eudrBlockTitle,
+      message: txt.alerts.eudrBlockMsg,
     });
   } else {
     alerts.push({
       id: 'eudr-ok',
       severity: 'success',
-      title: 'Elegível ao Corte Desmatamento Zero (Pré-31/12/2020)',
-      message: `${eudrGeoRequirement} Mantenha o recibo do CAR atualizado para gerar a Declaração de Devida Diligência (DDS) no portal TRACES.`,
+      title: txt.alerts.eudrOkTitle,
+      message: `${eudrGeoRequirement} ${txt.alerts.eudrOkSuffix}`,
     });
   }
 
@@ -202,17 +307,15 @@ export function evaluateCertificationWizard(answers: WizardAnswers): WizardDiagn
     alerts.push({
       id: 'fairtrade-block',
       severity: 'warning',
-      title: 'Fairtrade Indisponível para Fazenda Individual Patronal',
-      message:
-        'Para a cultura do café, a norma Fairtrade International aplica-se exclusivamente a Organizações de Pequenos Produtores (SPO) com gestão democrática. Recomendamos focar em Rainforest Alliance ou 4C, que aceitam propriedades patronais individuais.',
+      title: txt.alerts.ftBlockedTitle,
+      message: txt.alerts.ftBlockedMsg,
     });
   } else if (answers.profile === 'individual_family' && answers.salesChannel !== 'via_coop') {
     alerts.push({
       id: 'fairtrade-coop-req',
       severity: 'info',
-      title: 'Acesso ao Fairtrade exige Venda via Cooperativa/Associação',
-      message:
-        'Produtores familiares individuais não são auditados isoladamente pelo selo Fairtrade; para acessar o piso de US$ 1,80/lb e o Prêmio Social, comercialize os lotes por meio de uma cooperativa certificada SPO.',
+      title: txt.alerts.ftCoopReqTitle,
+      message: txt.alerts.ftCoopReqMsg,
     });
   }
 
@@ -220,9 +323,8 @@ export function evaluateCertificationWizard(answers: WizardAnswers): WizardDiagn
     alerts.push({
       id: 'organic-dual',
       severity: 'info',
-      title: 'Dupla Certificação & Período de Conversão Orgânica (24 a 36 meses)',
-      message:
-        'Como não há acordo de equivalência orgânica entre Brasil (SisOrg) e União Europeia, é necessária auditoria direta no Regulamento (UE) 2018/848 (em dupla certificação com Fairtrade ou Rainforest) e emissão do COI no TRACES. Lavouras perenes exigem 2 a 3 anos de conversão livre de sintéticos.',
+      title: txt.alerts.organicDualTitle,
+      message: txt.alerts.organicDualMsg,
     });
   }
 
@@ -230,17 +332,15 @@ export function evaluateCertificationWizard(answers: WizardAnswers): WizardDiagn
     alerts.push({
       id: 'ota-risk',
       severity: 'warning',
-      title: 'Risco Alto de Ocratoxina A (OTA) & Contaminação Cruzada',
-      message:
-        'Secagem em terreiro de chão e ausência de tulhas separadas elevam o risco de ultrapassar o teto europeu de 3,0 µg/kg de Ocratoxina A e inviabilizam a rastreabilidade exigida pelas auditorias.',
+      title: txt.alerts.otaRiskTitle,
+      message: txt.alerts.otaRiskMsg,
     });
   } else if (answers.postHarvest === 'partial') {
     alerts.push({
       id: 'postharvest-upgrade',
       severity: 'info',
-      title: 'Ajuste Necessário em Segregação Física',
-      message:
-        'Antes da auditoria externa, implante sinalização fixa em moegas, secadores e tulhas e garanta registro calibrado de umidade (11,0% – 12,0%).',
+      title: txt.alerts.postHarvestUpgradeTitle,
+      message: txt.alerts.postHarvestUpgradeMsg,
     });
   }
 
@@ -250,104 +350,95 @@ export function evaluateCertificationWizard(answers: WizardAnswers): WizardDiagn
   let headlineSummary = '';
 
   if (eudrBlocked) {
-    recommendedSeal = 'Bloqueio na União Europeia (Exige Segregação de Talhões)';
-    secondarySeals.push('Auditoria Fundiária Pré-2020');
-    secondarySeals.push('Mercado Interno / Destinos Não-UE');
-    headlineSummary =
-      'A propriedade possui impedimento regulatório para embarque à União Europeia caso inclua café de áreas abertas após 31/12/2020. Isole exclusivamente talhões consolidados pré-2020 antes de contratar qualquer selo.';
+    recommendedSeal = txt.seals.eudrBlockedSeal;
+    secondarySeals.push(txt.seals.eudrBlockedSec1);
+    secondarySeals.push(txt.seals.eudrBlockedSec2);
+    headlineSummary = txt.seals.eudrBlockedHeadline;
+  } else if (isNonEu && !wantsOrganic) {
+    recommendedSeal = txt.seals.nonEuSeal;
+    secondarySeals.push(txt.seals.nonEuSec);
+    headlineSummary = txt.seals.nonEuHeadline;
   } else if (answers.profile === 'cooperative') {
-    recommendedSeal = wantsOrganic
-      ? 'Dupla Certificação: Fairtrade (SPO) + Orgânico UE (Reg. 2018/848)'
-      : 'Fairtrade International (Padrão SPO) + Pacote EUDR TRACES';
-    secondarySeals.push('Rainforest Alliance (Grupo)');
-    secondarySeals.push('4C Services');
-    headlineSummary = wantsOrganic
-      ? 'Cenário de maior valor agregado na Europa: combina o piso Fairtrade (+US$ 0,20/lb Prêmio Social) com o Diferencial Orgânico (+US$ 0,30/lb) auditado sob o Reg. (UE) 2018/848.'
-      : 'Perfil ideal para o selo Fairtrade SPO: permite proteger a margem da cooperativa com preço mínimo FOB, captar o Prêmio Social coletivo e consolidar as coordenadas EUDR dos cooperados.';
+    if (answers.desiredSeal === 'rainforest_4c' && !wantsOrganic) {
+      recommendedSeal = txt.seals.coopSec1;
+      secondarySeals.push(txt.seals.coopConvSeal);
+      secondarySeals.push(txt.seals.coopSec2);
+      headlineSummary = txt.seals.coopConvHeadline;
+    } else {
+      recommendedSeal = wantsOrganic ? txt.seals.coopOrgSeal : txt.seals.coopConvSeal;
+      secondarySeals.push(txt.seals.coopSec1);
+      secondarySeals.push(txt.seals.coopSec2);
+      headlineSummary = wantsOrganic ? txt.seals.coopOrgHeadline : txt.seals.coopConvHeadline;
+    }
   } else if (fairtradeBlocked) {
     if (wantsOrganic) {
-      recommendedSeal = 'Dupla Certificação: Rainforest Alliance + Orgânico UE (Reg. 2018/848)';
-      secondarySeals.push('4C Services');
-      secondarySeals.push('Certificado EUDR Verificado');
-      headlineSummary =
-        'Como fazenda patronal individual não acessa Fairtrade no café, a combinação Rainforest Alliance + Orgânico UE maximiza o acesso a torradores europeus de nicho com rastreabilidade EUDR nativa.';
-    } else if (answers.area === 'over_50ha' || answers.salesChannel === 'direct_export') {
-      recommendedSeal = 'Rainforest Alliance (Certificação de Fazenda Individual)';
-      secondarySeals.push('4C Services');
-      secondarySeals.push('Conformidade LMR & EUDR Direta');
-      headlineSummary =
-        'Selo mais reconhecido por importadores europeus para médias e grandes propriedades patronais, integrando mapeamento GeoJSON de polígonos, NR-31 e gestão rigorosa de defensivos LMR.';
+      recommendedSeal = txt.seals.hiredOrgSeal;
+      secondarySeals.push(txt.seals.coopSec2);
+      secondarySeals.push(txt.seals.hiredOrgSec2);
+      headlineSummary = txt.seals.hiredOrgHeadline;
+    } else if (
+      answers.area === 'over_50ha' ||
+      answers.salesChannel === 'direct_export' ||
+      answers.desiredSeal === 'rainforest_4c'
+    ) {
+      recommendedSeal = txt.seals.hiredLargeSeal;
+      secondarySeals.push(txt.seals.coopSec2);
+      secondarySeals.push(txt.seals.hiredLargeSec2);
+      headlineSummary = txt.seals.hiredLargeHeadline;
     } else {
-      recommendedSeal = '4C Services (Entrada Rápida & EUDR)';
-      secondarySeals.push('Rainforest Alliance');
-      headlineSummary =
-        'Excelente porta de entrada para propriedades patronais focadas em trading exportadora, validando legalidade ambiental pré-2020, NR-31 e rastreabilidade com menor custo inicial.';
+      recommendedSeal = txt.seals.hired4cSeal;
+      secondarySeals.push(txt.seals.hired4cSec1);
+      headlineSummary = txt.seals.hired4cHeadline;
     }
   } else {
     // Individual family grower
     if (answers.salesChannel === 'via_coop') {
-      recommendedSeal = wantsOrganic
-        ? 'Fairtrade (via Cooperativa SPO) + Orgânico UE (Reg. 2018/848)'
-        : 'Fairtrade (via Cooperativa SPO) + EUDR Ponto Único';
-      secondarySeals.push('Rainforest Alliance (Grupo)');
-      headlineSummary =
-        'Ao entregar sua produção por meio de uma cooperativa certificada, você dilui o custo de auditoria, usa ponto GPS simplificado (se ≤ 4 ha) e acessa proteção de preço mínimo e Prêmio Social.';
+      recommendedSeal = wantsOrganic ? txt.seals.famCoopOrgSeal : txt.seals.famCoopConvSeal;
+      secondarySeals.push(txt.seals.coopSec1);
+      headlineSummary = txt.seals.famCoopHeadline;
     } else {
-      recommendedSeal = wantsOrganic
-        ? 'Orgânico UE (Reg. 2018/848) + Rainforest Alliance'
-        : 'Rainforest Alliance ou 4C (ou Adesão a Cooperativa SPO)';
-      secondarySeals.push('Fairtrade via Cooperativa');
-      headlineSummary =
-        'Para venda individual direta a tradings sem cooperativa, Rainforest Alliance ou 4C são viáveis de imediato; caso deseje acessar o selo Fairtrade, avalie associar-se a uma cooperativa SPO regional.';
+      recommendedSeal = wantsOrganic ? txt.seals.famDirectOrgSeal : txt.seals.famDirectConvSeal;
+      secondarySeals.push(txt.seals.famDirectSec);
+      headlineSummary = txt.seals.famDirectHeadline;
     }
   }
 
   // Time & Investment estimation
-  let estimatedTimeLabel = '6 a 9 meses';
+  let estimatedTimeLabel = txt.times.base;
   let investmentLevel: 'Baixo' | 'Moderado' | 'Elevado' = 'Moderado';
-  let investmentSummary =
-    'Inclui taxa de auditoria externa, adequação documental (CAR/NR-31) e análises multirresíduo LMR.';
+  let investmentSummary = txt.invest.baseSummary;
 
   if (eudrBlocked) {
-    estimatedTimeLabel = 'Bloqueado (Requer segregação de talhões)';
+    estimatedTimeLabel = txt.times.blocked;
     investmentLevel = 'Elevado';
-    investmentSummary =
-      'Exige auditoria geoespacial retrospectiva (imagens de satélite pré-31/12/2020) e isolamento físico completo de lotes.';
+    investmentSummary = txt.invest.blockedSummary;
   } else if (wantsOrganic) {
-    estimatedTimeLabel = '24 a 36 meses (Conversão Orgânica)';
+    estimatedTimeLabel = txt.times.organic;
     investmentLevel = answers.postHarvest === 'complete' ? 'Moderado' : 'Elevado';
-    investmentSummary =
-      'Durante os 2 a 3 anos de conversão ao Reg. (UE) 2018/848, os custos envolvem bioinsumos, auditoria dupla e emissão de COI no TRACES.';
+    investmentSummary = txt.invest.organicSummary;
   } else if (answers.postHarvest === 'basic_ground') {
-    estimatedTimeLabel = '9 a 14 meses';
+    estimatedTimeLabel = txt.times.basicGround;
     investmentLevel = 'Elevado';
-    investmentSummary =
-      'Requer investimento em terreiro suspenso/pavimentado, secador ou contratação de armazém terceirizado para evitar Ocratoxina A.';
+    investmentSummary = txt.invest.basicGroundSummary;
   } else if (answers.profile === 'individual_family' && answers.salesChannel === 'via_coop') {
-    estimatedTimeLabel = '4 a 7 meses';
+    estimatedTimeLabel = txt.times.famCoop;
     investmentLevel = 'Baixo';
-    investmentSummary =
-      'Custo diluído no Sistema de Controle Interno (SCI) da cooperativa, com geolocalização simplificada e baixa barreira de entrada.';
+    investmentSummary = txt.invest.famCoopSummary;
   } else if (answers.area === 'over_50ha' || answers.salesChannel === 'direct_export') {
-    estimatedTimeLabel = '7 a 11 meses';
+    estimatedTimeLabel = txt.times.largeDirect;
     investmentLevel = 'Moderado';
-    investmentSummary =
-      'Contempla levantamento topográfico GeoJSON, análises laboratoriais ISO 17025 (OTA/LMR) e despacho aduaneiro ePhyto/DU-E.';
+    investmentSummary = txt.invest.largeDirectSummary;
   }
 
   const actionSteps: string[] = [
-    answers.area === 'up_to_4ha'
-      ? 'Coletar coordenada GPS única (6 casas decimais) de cada talhão e vincular ao recibo do CAR.'
-      : 'Gerar arquivos GeoJSON fechados (WGS 84) para todos os talhões acima de 4 hectares.',
-    answers.inputs === 'organic_transition'
-      ? 'Registrar diário de campo sem sintéticos proibidos e contratar certificadora acreditada no Reg. (UE) 2018/848 para futura emissão de COI.'
-      : 'Auditar depósito de defensivos contra a Lista Proibida (PML) e ajustar carência para cumprir LMRs da União Europeia.',
-    answers.postHarvest === 'complete'
-      ? 'Padronizar placas de segregação física em tulhas e emitir laudo de umidade entre 11,0% e 12,0%.'
-      : 'Implementar separação física de lotes em armazém e eliminar secagem direta no chão de terra para prevenir Ocratoxina A.',
+    answers.area === 'up_to_4ha' ? txt.steps.gpsSmall : txt.steps.gpsLarge,
+    wantsOrganic ? txt.steps.inputsOrg : txt.steps.inputsConv,
+    answers.postHarvest === 'complete' ? txt.steps.phComplete : txt.steps.phIncomplete,
     answers.salesChannel === 'direct_export'
-      ? 'Estruturar emissão de DU-E/LPCO no Siscomex, ePhyto eletrônico e envio do número DDS no portal TRACES ao importador europeu.'
-      : 'Alinhar cronograma de entrega segregada e pacote documental EUDR junto à sua cooperativa ou trading parceira.',
+      ? txt.steps.salesDirect
+      : answers.salesChannel === 'non_eu'
+        ? txt.steps.salesNonEu
+        : txt.steps.salesPartner,
   ];
 
   return {

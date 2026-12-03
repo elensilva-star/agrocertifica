@@ -39,3 +39,17 @@ test('filterOfficialSources handles accents, categories, and international organ
   assert.equal(faoMatch.length, 1);
   assert.equal(faoMatch[0].id, 'intl-fao-agroforestry');
 });
+
+test('supports localized official sources entries and localized category search', async () => {
+  const { SOURCES_ENTRIES_BY_LOCALE, SOURCES_UI_BY_LOCALE } = await import('../i18n/sourcesI18n');
+  const itEntries = SOURCES_ENTRIES_BY_LOCALE.it;
+  assert.equal(itEntries.length, 25);
+
+  const itMatches = filterOfficialSources(
+    itEntries,
+    'all',
+    'Unione Europea',
+    SOURCES_UI_BY_LOCALE.it.categories,
+  );
+  assert.equal(itMatches.length, 8);
+});

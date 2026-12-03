@@ -2,68 +2,60 @@ import React from 'react';
 
 interface AgroLogoProps {
   className?: string;
+  size?: 'header' | 'footer';
 }
 
-export const AgroLogo: React.FC<AgroLogoProps> = ({ className = '' }) => {
+export const AgroLogo: React.FC<AgroLogoProps> = ({
+  className = '',
+  size = 'header',
+}) => {
+  const isFooter = size === 'footer';
+  const iconDim = isFooter ? 36 : 44;
+
   return (
-    <div className={`inline-flex items-center gap-2 sm:gap-3 shrink-0 ${className}`}>
+    <div className={`flex items-center gap-3 select-none ${className}`}>
+      {/* Ícone Oficial AgroCertifica: Grão de Café Terracota + Folha Verde */}
       <svg
-        width="40"
-        height="40"
-        viewBox="0 0 40 40"
+        width={iconDim}
+        height={iconDim}
+        viewBox="0 0 100 100"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        className="w-8 h-8 sm:w-10 sm:h-10 shrink-0"
+        className="shrink-0"
+        aria-label="AgroCertifica Logo"
       >
-        {/* Outer soft parchment seal ring */}
-        <rect
-          x="1"
-          y="1"
-          width="38"
-          height="38"
-          rx="10"
-          fill="#FFFFFF"
-          stroke="#1B4332"
-          strokeWidth="1.5"
-        />
-        {/* Leaf sprouting upper-left in Verde Floresta */}
+        {/* Metade Esquerda: Grão de Café Terracota (#9A4E28) com sulco curvo */}
         <path
-          d="M11 19C11 12.5 16.5 8.5 22.5 8.5C22.5 14 18.5 19 11 19Z"
-          fill="#1B4332"
+          d="M47 18C27 18 14 34 14 54C14 72 26 84 44 86C42 74 41 62 45 50C49 38 49 27 47 18Z"
+          fill="#9A4E28"
         />
-        {/* Coffee bean body in Verde Floresta */}
-        <ellipse
-          cx="18.5"
-          cy="22.5"
-          rx="8.5"
-          ry="10.5"
-          transform="rotate(-18 18.5 22.5)"
-          fill="#1B4332"
-        />
-        {/* Coffee bean natural S-crease */}
         <path
-          d="M15.8 14.5C18.2 18.2 17.1 22.4 19.3 26.2C20.1 27.6 20.9 28.9 21.4 30.2"
-          stroke="#F9F8F6"
-          strokeWidth="1.7"
+          d="M52 20C54 29 53 40 49 52C45 64 46 75 48 86C58 84 65 76 68 65C58 63 51 54 51 42C51 32 54 25 52 20Z"
+          fill="#7C3D1E"
+        />
+        {/* Metade Direita: Folha de Café Verde (#4E8B42) com nervura central */}
+        <path
+          d="M86 16C66 16 53 29 53 48C53 58 59 66 69 66C81 66 88 52 88 30C88 23 87 19 86 16Z"
+          fill="#4E8B42"
+        />
+        <path
+          d="M56 61C63 50 72 38 84 22"
+          stroke="#E9F2E6"
+          strokeWidth="3.2"
           strokeLinecap="round"
-        />
-        {/* Approval check badge in Ambar Ouro */}
-        <circle cx="29" cy="27.5" r="7.5" fill="#D97706" stroke="#FFFFFF" strokeWidth="1.75" />
-        <path
-          d="M25.7 27.6L28 29.9L32.6 25.1"
-          stroke="#FFFFFF"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
         />
       </svg>
 
+      {/* Tipografia Oficial */}
       <div className="flex flex-col leading-none">
-        <span className="font-serif text-base sm:text-xl font-bold tracking-tight text-[#1B4332] whitespace-nowrap">
+        <span
+          className={`${
+            isFooter ? 'text-[19px] sm:text-[21px]' : 'text-[22px] sm:text-[25px]'
+          } font-extrabold tracking-tight text-[#1B4332] whitespace-nowrap`}
+        >
           AgroCertifica
         </span>
-        <span className="mt-0.5 sm:mt-1 text-[9px] sm:text-[10px] font-semibold tracking-[0.09em] sm:tracking-[0.14em] text-[#6F3E2C] uppercase whitespace-nowrap">
+        <span className="text-[9.5px] sm:text-[10.5px] font-bold tracking-[0.16em] text-[#9A4E28] uppercase mt-1 whitespace-nowrap">
           FAIR TRADE, COFFEE GUIDE
         </span>
       </div>
